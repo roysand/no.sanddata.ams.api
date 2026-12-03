@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly AMS database backup (spec 023)
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Oslo
+# Run a missed backup when the server comes back up.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

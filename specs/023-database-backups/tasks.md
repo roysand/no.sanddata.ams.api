@@ -42,7 +42,7 @@ dependency).
 is made, because the script needs them and a copy made without the key in the password manager would be useless
 (FR-009).
 
-- [ ] T003 Create `BackupAndRestore.md` in the repo root (research R11), with these sections, filled in by the tasks
+- [X] T003 Create `BackupAndRestore.md` in the repo root (research R11), with these sections, filled in by the tasks
   that follow:
   1. Overview: what's backed up, where, when, how long it's kept, with links to spec 023 and its contracts.
   2. Keys and secrets.
@@ -63,7 +63,7 @@ is made, because the script needs them and a copy made without the key in the pa
       and the file is then deleted (`rm -P` or `shred`);
     - the public key (`age1…`) is written in the doc itself, since it's public;
     - the item's full contents, per data-model.md "Secrets entry".
-- [ ] T004 Fill in "Azure setup" in `BackupAndRestore.md`, as `az` commands with placeholders, following research
+- [X] T004 Fill in "Azure setup" in `BackupAndRestore.md`, as `az` commands with placeholders, following research
   R4–R6 and `contracts/blob-layout.md`:
   - **Group and account:** a resource group, and a StorageV2 LRS Hot account in Norway East with
     `--allow-blob-public-access false --min-tls-version TLS1_2 --https-only true`;
@@ -87,7 +87,7 @@ is made, because the script needs them and a copy made without the key in the pa
   - the stored access policy's expiry date.
 
   Do **not** paste the SAS. Claude records the expiry date here and in the doc's "Renewing the upload credential".
-- [ ] T007 Fill in "Healthchecks setup" in `BackupAndRestore.md` (research R7):
+- [X] T007 Fill in "Healthchecks setup" in `BackupAndRestore.md` (research R7):
   - a check named "AMS database backup", period 1 day, grace 1 hour, time zone Europe/Oslo;
   - email (and the app or push) set as the notification;
   - the ping URL goes only into `backup.env` and the password manager.
@@ -107,7 +107,7 @@ is made, because the script needs them and a copy made without the key in the pa
 **Independent Test**: quickstart §1. A manual run stores a correctly named blob, exits 0, logs no secrets and leaves
 no file behind; the timer shows the next run at 03:15 Oslo time.
 
-- [ ] T009 [US1] Write `scripts/backup/ams-db-backup.sh`, following `contracts/backup-job.md` and
+- [X] T009 [US1] Write `scripts/backup/ams-db-backup.sh`, following `contracts/backup-job.md` and
   `contracts/blob-layout.md`:
   - **Shell settings:** `#!/usr/bin/env bash` and `set -euo pipefail`, with no `set -x`.
   - **Configuration check (exit 1):** the three `BACKUP_*` variables are present, `age` and `curl` exist, and the
@@ -127,20 +127,20 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
   - **Which uploads:** always `daily`; also `weekly` when `TZ=Europe/Oslo date +%u` is `7`; also `monthly` when
     `TZ=Europe/Oslo date +%d` is `01`.
   - **Journal:** one line per step, with the name, size in MB and versions.
-- [ ] T010 [P] [US1] Write `scripts/backup/ams-db-backup.service`:
+- [X] T010 [P] [US1] Write `scripts/backup/ams-db-backup.service`:
   - `Type=oneshot`, `EnvironmentFile=/opt/ams-api/backup.env`, `ExecStart=/opt/ams-api/backup/ams-db-backup.sh`;
   - `After=docker.service` and `Requires=docker.service`;
   - `Nice=10` and `IOSchedulingClass=idle`, so the API keeps priority (FR-012).
-- [ ] T011 [P] [US1] Write `scripts/backup/ams-db-backup.timer`: `OnCalendar=*-*-* 03:15:00 Europe/Oslo`,
+- [X] T011 [P] [US1] Write `scripts/backup/ams-db-backup.timer`: `OnCalendar=*-*-* 03:15:00 Europe/Oslo`,
   `Persistent=true`, `WantedBy=timers.target`.
-- [ ] T012 [P] [US1] Write `scripts/backup/backup.env.example`. It has the three variable names from
+- [X] T012 [P] [US1] Write `scripts/backup/backup.env.example`. It has the three variable names from
   `contracts/backup-job.md` with empty values, and comments that say what each holds, that the real file is
   `/opt/ams-api/backup.env` with mode 600, owned by root, and that it is never committed.
-- [ ] T013 [US1] Run `shellcheck scripts/backup/ams-db-backup.sh` and fix every finding. Then dry-run the
+- [X] T013 [US1] Run `shellcheck scripts/backup/ams-db-backup.sh` and fix every finding. Then dry-run the
   name-building and upload-URL logic locally against a stub (for example `BACKUP_BLOB_CONTAINER_URL=
   'https://example.invalid/c?sig=x'`, with `curl` replaced by a function) to check the URL, the Sunday and 1st
   rules, and that no URL is printed.
-- [ ] T014 [US1] Fill in "Server setup" in `BackupAndRestore.md`:
+- [X] T014 [US1] Fill in "Server setup" in `BackupAndRestore.md`:
   - `sudo apt install age`;
   - `sudo mkdir -p /opt/ams-api/backup`;
   - `scp` the script and the units;
@@ -171,7 +171,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
 
 **Independent Test**: quickstart §4, from download to the API running on the restored database.
 
-- [ ] T017 [P] [US2] Write `scripts/backup/restore-row-counts.sql`, for `psql -v cutoff='<ISO time>'`. It prints one
+- [X] T017 [P] [US2] Write `scripts/backup/restore-row-counts.sql`, for `psql -v cutoff='<ISO time>'`. It prints one
   row per table in `public`:
   - the table's name;
   - its row count where `"CreatedAt" <= :'cutoff'`;
@@ -179,7 +179,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
     `query_to_xml` or a `DO` block.
 
   It's run on production and on the restored copy, and the two outputs are compared with `diff`.
-- [ ] T018 [US2] Fill in "Restore" in `BackupAndRestore.md` (research R10):
+- [X] T018 [US2] Fill in "Restore" in `BackupAndRestore.md` (research R10):
   1. find the newest copy (`az storage blob list --auth-mode login`);
   2. download it;
   3. show that `pg_restore -l` fails on the encrypted file;
@@ -220,7 +220,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
 
 **Independent Test**: quickstart §3, a forced failure and, optionally, a skipped night.
 
-- [ ] T021 [US3] Fill in "Checking it works" in `BackupAndRestore.md`: where to see the last success, its size and
+- [X] T021 [US3] Fill in "Checking it works" in `BackupAndRestore.md`: where to see the last success, its size and
   the run time (Healthchecks' page and the journal), and how to force a failure safely (break one character of
   `sig` in `backup.env`, run the service, then put it back).
 - [ ] T022 [US3] (Roy) Quickstart §3:
@@ -243,7 +243,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
 
 **Independent Test**: quickstart §2 (four refused attempts) and §5 (counts over time).
 
-- [ ] T024 [US4] Add to "Checking it works" in `BackupAndRestore.md` the four SC-004 attempts, as `curl` commands
+- [X] T024 [US4] Add to "Checking it works" in `BackupAndRestore.md` the four SC-004 attempts, as `curl` commands
   that read the SAS from `backup.env` (`source` it in a subshell) so it is never typed or shown, and print only the
   status code: list the container, read a blob, `PUT` an existing name, delete a blob.
 - [ ] T025 [US4] (Roy) Run the four attempts on the server. Paste the four status codes; **SC-004 passes with 4 of
@@ -268,12 +268,12 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
 
 **Independent Test**: quickstart §7, the password manager entry compared with the server.
 
-- [ ] T028 [P] [US5] Fill in "Renewing the upload credential" in `BackupAndRestore.md`:
+- [X] T028 [P] [US5] Fill in "Renewing the upload credential" in `BackupAndRestore.md`:
   - extend the stored access policy's expiry (or create a new policy and SAS), update `backup.env` and the
     password manager, and run once by hand;
   - set a calendar reminder a month before the expiry recorded in T006;
   - if the credential leaks, delete the policy, which revokes it at once.
-- [ ] T029 [P] [US5] Fill in "When something changes" in `BackupAndRestore.md`:
+- [X] T029 [P] [US5] Fill in "When something changes" in `BackupAndRestore.md`:
   - `.env`, `backup.env` or the `Caddyfile` changes on the server → update the password manager item;
   - the backup key is replaced → keep the old private key for 6 months (data-model.md);
   - the TimescaleDB pin changes → the next copy's name shows the new version; older copies still need the old
@@ -293,10 +293,10 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T031 [P] In `DockerDeployment.md`, add to "Summary of secrets checklist" a line for the backups, linking to
+- [X] T031 [P] In `DockerDeployment.md`, add to "Summary of secrets checklist" a line for the backups, linking to
   `BackupAndRestore.md`. In section 3, where `compose.prod.yaml` is copied by hand, note that the backup files are
   copied the same way.
-- [ ] T032 [P] In `CLAUDE.md`, add `BackupAndRestore.md` to "Related Documentation", with a one-line description.
+- [X] T032 [P] In `CLAUDE.md`, add `BackupAndRestore.md` to "Related Documentation", with a one-line description.
 - [ ] T033 Run `dotnet build`, `dotnet test` and `dotnet format --verify-no-changes` (unchanged C#, but required by
   the constitution), and `shellcheck scripts/backup/ams-db-backup.sh`. Then commit on `feature/023-database-backups`,
   push, and open a pull request.

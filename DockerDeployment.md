@@ -128,6 +128,7 @@ chown deploy:deploy /opt/ams-api
 
 Copy `compose.prod.yaml` from this repo to `/opt/ams-api/compose.prod.yaml` on the server
 (e.g. `scp compose.prod.yaml deploy@<host>:/opt/ams-api/`). Repeat this whenever the file changes.
+The database backup's files are copied by hand the same way ([BackupAndRestore.md](BackupAndRestore.md#5-server-setup)).
 
 Create `/opt/ams-api/Caddyfile` from `Caddyfile.example` (your domain, and the Basic Auth hash for the docs from
 `docker exec -it caddy caddy hash-password --plaintext '<password>'`). The domain's DNS A/AAAA record must point
@@ -284,3 +285,4 @@ side, check that the port is published: `ss -tlnp | grep 5432` must show `127.0.
 - [ ] `ZAPTEC_USERNAME` and `ZAPTEC_PASSWORD` set in `/opt/ams-api/.env` (spec 016)
 - [ ] `APPLICATIONINSIGHTS_CONNECTION_STRING` set in `/opt/ams-api/.env` (optional, Application Insights)
 - [ ] DNS for the domain points at the server; ports 22, 80 and 443 open (not 8080 or 5432)
+- [ ] Nightly database backup set up, and its keys in the password manager ([BackupAndRestore.md](BackupAndRestore.md), spec 023)
