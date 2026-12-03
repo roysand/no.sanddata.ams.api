@@ -234,7 +234,8 @@ P3 only because it is small: the backup key MUST be in the password manager befo
   leads to a notification within 26 hours of the last success.
 - **SC-004**: With the server's credential, 4 out of 4 attempts to list, read, overwrite or delete a copy are refused.
 - **SC-005**: After 5 weeks, Azure holds no more than 7 daily and 4 weekly copies (and the monthly copies taken so
-  far), with no manual clean-up.
+  far), with no manual clean-up. Azure clears old copies about once a day, so for up to a day there may be one more
+  of each kind.
 - **SC-006**: In the worst case, a lost server loses at most the readings since the last nightly copy (at most about
   24 hours).
 - **SC-007**: The storage cost of the copies stays below 1 kr a month at today's size. Check against the Azure bill

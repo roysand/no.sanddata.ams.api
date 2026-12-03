@@ -1,0 +1,31 @@
+{
+  "rules": [
+    {
+      "enabled": true,
+      "name": "delete-daily-after-7-days",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": { "blobTypes": [ "blockBlob" ], "prefixMatch": [ "ams-db-backups/daily/" ] },
+        "actions": { "baseBlob": { "delete": { "daysAfterModificationGreaterThan": 7 } } }
+      }
+    },
+    {
+      "enabled": true,
+      "name": "delete-weekly-after-28-days",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": { "blobTypes": [ "blockBlob" ], "prefixMatch": [ "ams-db-backups/weekly/" ] },
+        "actions": { "baseBlob": { "delete": { "daysAfterModificationGreaterThan": 28 } } }
+      }
+    },
+    {
+      "enabled": true,
+      "name": "delete-monthly-after-183-days",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": { "blobTypes": [ "blockBlob" ], "prefixMatch": [ "ams-db-backups/monthly/" ] },
+        "actions": { "baseBlob": { "delete": { "daysAfterModificationGreaterThan": 183 } } }
+      }
+    }
+  ]
+}
