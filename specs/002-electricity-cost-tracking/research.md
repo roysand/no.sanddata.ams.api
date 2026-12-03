@@ -53,6 +53,23 @@ this migration would have silently broken FR-002 in production.)
 trapezoidal-integrating them is an approximation. Acceptable given reading frequency (~1-2s) and
 that this is a hobby-scale household dashboard, not billing-grade metrology.
 
+**Checked against Elhub (2026-12-03)**: the hourly consumption Elhub holds for Hjemme (its metering point,
+Aidon meter; the values the grid company bills on) was compared with production's raw
+`Measurement` rows, averaged per Oslo hour (the same figure `measurement_hour` gives). The Aidon meter reads every
+2.5 s, 1,440 readings in a full hour.
+
+| Period | Ours | Elhub | Difference |
+|---|---|---|---|
+| 12–30 Nov 2026, 456 hours, every hour full | 1,438.55 kWh | 1,438.29 kWh | +0.26 kWh (+0.018 %) |
+| Each day, 12–30 Nov | | | within 0.11 %, most within 0.05 % |
+| Single hours, full | | | at most 0.06 kWh; correlation 1.0000 |
+
+So at this reading rate the average is as good as the meter's own hourly value, and the caveat above does not show
+in practice. What does show is missing data: on 11 Nov 00:00–17:00 Oslo time no readings arrived, so 17 hours
+(49.96 kWh in Elhub) count as zero, and the four partial hours (10 Nov 23:00 with 28 readings, 11 Nov 06:00 and
+18:00, 13 Nov 10:00) were within a few percent except the one with 28 readings (−19 %). Gaps in delivery, not the
+averaging, are what make our figures differ from the bill.
+
 **Refresh policy**: `add_continuous_aggregate_policy` on both views (e.g. minute: refresh every
 minute, `end_offset` 1 minute; hour: refresh every 5 minutes, `end_offset` 1 minute) so completed
 buckets materialize promptly while real-time aggregation covers the open bucket in between.
