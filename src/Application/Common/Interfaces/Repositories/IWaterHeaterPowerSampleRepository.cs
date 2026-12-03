@@ -22,4 +22,14 @@ public interface IWaterHeaterPowerSampleRepository<T> : IRepository<T> where T :
     /// </summary>
     Task<IReadOnlyList<WaterHeaterPowerStep>> GetPowerStepsAsync(
         Guid locationId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc, CancellationToken ct);
+
+    /// <summary>
+    /// The 40 °C litres used per UTC hour in [<paramref name="fromUtc"/>, min(<paramref name="toUtc"/>,
+    /// <paramref name="nowUtc"/>)), ordered by hour (spec 020, research R6). Each hour is counted by
+    /// <see cref="HotWaterBalance"/>: its fall in litres plus its heated kWh turned into litres at
+    /// <see cref="HotWaterRuleValues.KwhPerLitre"/>. Only hours with samples that have litres are returned.
+    /// </summary>
+    Task<IReadOnlyList<WaterHeaterHotWaterHour>> GetHourlyHotWaterAsync(
+        Guid locationId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc, HotWaterRuleValues rule,
+        CancellationToken ct);
 }

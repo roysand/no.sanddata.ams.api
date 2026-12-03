@@ -6,9 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Infrastructure.Database.Repositories;
 
 /// <remarks>
-/// One raw SQL query, <see cref="QueryStepsAsync"/>, serves both the hourly view (spec 012) and the 5-minute view
-/// (spec 017). Sharing it keeps one copy of the hold rule, so the 5-minute steps add up to the hour (spec 017,
-/// research R1).
+/// Two raw SQL queries. <see cref="QueryStepsAsync"/> serves both the hourly view (spec 012) and the 5-minute view
+/// (spec 017); sharing it keeps one copy of the hold rule, so the 5-minute steps add up to the hour (spec 017,
+/// research R1). <see cref="GetHourlyHotWaterAsync"/> counts the hot water used (spec 020) from that hourly power and
+/// a second query for the litres at each hour's start and end.
 /// </remarks>
 public class WaterHeaterPowerSampleEfRepository
     : GenericEfRepository<WaterHeaterPowerSample>, IWaterHeaterPowerSampleRepository<WaterHeaterPowerSample>
@@ -41,7 +42,47 @@ public class WaterHeaterPowerSampleEfRepository
     }
 
     /// <remarks>
-    /// The repo's one raw SQL query (spec 012, plan "Complexity Tracking", research R1/R2; made step-sized in spec 017,
+    /// Spec 020, research R6. Two reads, then <see cref="HotWaterBalance"/> counts each hour:
+    /// <list type="bullet">
+    /// <item>The heated kWh and sampled time per hour come from the power query's hold rule (spec 012).</item>
+    /// <item>The first and last litres per UTC hour come from one grouped query over the samples that have litres.
+    /// It starts one hour before <c>from</c>, so the first hour has the litres it starts from, and reads nothing from
+    /// now or <c>to</c> on. A year is about 525,000 samples, so the grouping runs in the database and returns about
+    /// 8,800 rows.</item>
+    /// </list>
+    /// </remarks>
+    public async Task<IReadOnlyList<WaterHeaterHotWaterHour>> GetHourlyHotWaterAsync(
+        Guid locationId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc, HotWaterRuleValues rule,
+        CancellationToken ct)
+    {
+        IReadOnlyList<WaterHeaterHourEnergy> energy =
+            await GetHourlyEnergyAsync(locationId, fromUtc, toUtc, nowUtc, ct);
+
+        List<WaterHeaterLitresHour> rows = await _context.Database
+            .SqlQuery<WaterHeaterLitresHour>(
+                $"""
+                SELECT date_trunc('hour', "SampledAtUtc", 'UTC') AS "HourStartUtc",
+                       (array_agg("AvailableLitres40" ORDER BY "SampledAtUtc"))[1] AS "FirstLitres",
+                       (array_agg("AvailableLitres40" ORDER BY "SampledAtUtc" DESC))[1] AS "LastLitres"
+                FROM public."WaterHeaterPowerSample"
+                WHERE "LocationId" = {locationId}
+                  AND "AvailableLitres40" IS NOT NULL
+                  AND "SampledAtUtc" >= {fromUtc} - interval '1 hour'
+                  AND "SampledAtUtc" < LEAST({toUtc}, {nowUtc})
+                GROUP BY 1
+                ORDER BY 1
+                """)
+            .ToListAsync(ct);
+
+        var litres = rows
+            .Select(r => r with { HourStartUtc = DateTime.SpecifyKind(r.HourStartUtc, DateTimeKind.Utc) })
+            .ToList();
+
+        return HotWaterBalance.Count(litres, energy, fromUtc, rule);
+    }
+
+    /// <remarks>
+    /// The power query (spec 012, plan "Complexity Tracking", research R1/R2; made step-sized in spec 017,
     /// research R1). The hold rule needs each sample's next sample (<c>LEAD</c>), which LINQ to EF can't express, and a
     /// year view must not load about a million samples into memory. Every value is a parameter of the interpolated
     /// query; Npgsql sends <paramref name="step"/> as an <c>interval</c>.

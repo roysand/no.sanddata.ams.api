@@ -468,13 +468,36 @@ Keep this mapping in sync as new features are added, to avoid EventId collisions
 | 1900-1999 | EvCharger |
 | 2000-2099 | Infra/Logging |
 
+## EV charger (Zaptec)
+
+`src/Features/EvChargers/` connects one Zaptec charger per location (Admin), reads its finished charging sessions every
+15 minutes (spec 016; [contract](specs/016-zaptec-ev-charger/contracts/endpoints.md)), and gives its state right now
+(spec 021; [contract](specs/021-ev-charger-live/contracts/endpoints.md)).
+
+- The Zaptec login is the server's own (`Zaptec:Username` / `Zaptec:Password`). `ZaptecTokenCache` shares one token
+  between the read job and the endpoints, and the Zaptec `HttpClient` is registered with `.RemoveAllLoggers()`.
+- `GET /api/locations/{id}/ev-charger/state` reads Zaptec through `ChargerStateCache`, a singleton that shares one
+  read per charger for 3 minutes (1 minute after a failure). Callers who ask during a read wait for it, and nobody
+  asking means no calls. Don't add a background poller: Zaptec's fair-use rules forbid aggressive polling.
+- The state read gives up after 3 seconds and doesn't retry after a 429. The session reads keep their 15-second
+  timeout and their one retry. `GetJsonAsync`'s `retryBusy` argument is the switch.
+- The client keeps only the six state ids the answer needs (-2, -1, 513, 553, 710, 721) and drops the rest (serial,
+  SIM numbers, signed meter data, PIN). Never log a URL, the charger id or a token: `NoSecretsInLogsTests` fails if
+  any of them reaches a log.
+- The live figures are never stored or added to any usage, cost or bill. The charge is counted once it ends, from
+  spec 016's stored sessions.
+
 ## Water heater (OSO)
 
 `src/Features/WaterHeaters/` connects one OSO water heater per location, reads its state from OSO's inCharge API and
 samples its power once a minute (spec 011; endpoints in `specs/011-oso-water-heater/contracts/endpoints.md`).
 
-- `IWaterHeaterClient` is **read only on purpose**. Controlling the heater (profiles, turning it on and off) is a
-  later spec with its own safety rules; do not add a write call here.
+- `IWaterHeaterClient` is **read only on purpose**, with one exception: `SetHighDemandAsync` (spec 022). Don't add
+  other write calls (profiles, turning the heater on and off, holiday mode) without a spec of their own.
+- `PUT` and `DELETE /api/admin/locations/{id}/water-heater/high-demand` turn High Demand on and off, Admin only
+  (spec 022; [contract](specs/022-oso-high-demand/contracts/endpoints.md)). They use OSO's **undocumented**
+  `POST`/`DELETE …/HighDemand/`, sent once and never retried, then read the state back. If OSO removes the call, its
+  404 becomes `WaterHeater.HighDemandNotOffered`.
 - The OSO subscription key is stored encrypted by `AesGcmSecretProtector` with `WaterHeater:KeyEncryptionKey` (set in
   the server's `.env`, see `DockerDeployment.md`). Without that key the API starts, but a heater cannot be connected.
 - The device id is in every OSO URL path. The OSO `HttpClient` is registered with `.RemoveAllLoggers()`, because the
@@ -489,3 +512,7 @@ samples its power once a minute (spec 011; endpoints in `specs/011-oso-water-hea
   stored samples (spec 017; [contract](specs/017-water-heater-power/contracts/endpoints.md)). It shares one SQL query
   with spec 012's hourly heater kWh, `QueryStepsAsync` in `WaterHeaterPowerSampleEfRepository`, with the step size
   as a parameter. Change the hold rule there only, and check that the hourly figures stay the same.
+- `GET /api/locations/{id}/water-heater/hot-water?period=&date=` gives the 40 °C litres used per hour, day or month
+  of an Oslo day, week, month or year (spec 020; [contract](specs/020-water-heater-consumption/contracts/endpoints.md)).
+  `GetHourlyHotWaterAsync` reads each hour's first and last litres and its heated kWh, and `HotWaterBalance` counts
+  the hour as an energy balance (spec 020, research R10). The rule's numbers live in `HotWaterRule`.

@@ -76,7 +76,7 @@ public class NoSecretsInLogsTests
     {
         await using ServiceProvider sp = Build(removeFactoryLoggers: false);
 
-        await sp.GetRequiredService<IWaterHeaterClient>().GetActualLoadAsync(
+        await sp.GetRequiredService<IWaterHeaterClient>().GetSampleAsync(
             new(LocationId, OsoSamples.DeviceId, OsoSamples.Key), default);
 
         Assert.Contains(_logs.Lines, l => l.Contains(OsoSamples.DeviceId, StringComparison.OrdinalIgnoreCase));
@@ -127,13 +127,20 @@ public class NoSecretsInLogsTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Sampling_LogsNoSecrets(bool osoDown)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Sampling_LogsNoSecrets(bool osoDown, bool statusFails)
     {
         if (osoDown)
         {
             _oso.Throw = new HttpRequestException($"connection failed for {OsoSamples.DeviceId}");
+        }
+
+        if (statusFails)
+        {
+            // The power is read, the litres are not: the litres log (1834) and the client's log must hold no secret.
+            _oso.Answer("Status", HttpStatusCode.Unauthorized, $$"""{"error":"{{OsoSamples.DeviceId}}"}""");
         }
 
         await using ServiceProvider sp = Build();
@@ -156,15 +163,60 @@ public class NoSecretsInLogsTests
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<WaterHeaterSamplingService>());
         await sampler.SampleOnceAsync(scope, default);
 
-        if (osoDown)
+        if (osoDown || statusFails)
         {
             AssertNoSecrets();
+        }
+
+        if (statusFails)
+        {
+            Assert.Contains(_logs.Lines, l => l.Contains("litres of location", StringComparison.Ordinal)
+                                              && l.Contains("reason: Rejected", StringComparison.Ordinal));
         }
         else
         {
             // A success logs nothing in the sampler; the check is that nothing logged anywhere holds a secret.
             Assert.DoesNotContain(_logs.Lines, l => l.Contains(OsoSamples.Key) || l.Contains(OsoSamples.DeviceId));
         }
+    }
+
+    /// <summary>
+    /// Spec 022, SC-005: a High Demand switch, on and off, through the real client and handler, logs neither the key
+    /// nor the device id, whatever OSO answers. A thrown <see cref="TaskCanceledException"/> stands in for a timeout.
+    /// </summary>
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK, false)]
+    [InlineData(false, HttpStatusCode.OK, false)]
+    [InlineData(true, HttpStatusCode.Unauthorized, false)]
+    [InlineData(false, HttpStatusCode.NotFound, false)]
+    [InlineData(true, HttpStatusCode.ServiceUnavailable, false)]
+    [InlineData(true, HttpStatusCode.OK, true)]
+    public async Task HighDemandSwitch_LogsNoSecrets(bool on, HttpStatusCode osoAnswer, bool timesOut)
+    {
+        _oso.Answer("HighDemand/", osoAnswer, $$"""{"error":"{{OsoSamples.DeviceId}}"}""");
+        if (timesOut)
+        {
+            _oso.Throw = new TaskCanceledException($"timed out for {OsoSamples.DeviceId}");
+        }
+
+        await using ServiceProvider sp = Build();
+        ISecretProtector protector = sp.GetRequiredService<ISecretProtector>();
+        ILocationRepository<Location> locations = Substitute.For<ILocationRepository<Location>>();
+        locations.GetByIdAsync(LocationId, Arg.Any<CancellationToken>()).Returns(Location());
+        IWaterHeaterRepository<WaterHeater> heaters = Substitute.For<IWaterHeaterRepository<WaterHeater>>();
+        heaters.GetByLocationAsync(LocationId, Arg.Any<CancellationToken>()).Returns(
+            new WaterHeater(Guid.NewGuid(), LocationId, OsoSamples.DeviceId,
+                protector.Protect(OsoSamples.Key, LocationId), WaterHeaterTestData.KeyExpiresOn));
+
+        Result<WaterHeaterHighDemandResponse> result = await new SetWaterHeaterHighDemandCommandHandler(
+                locations, heaters, sp.GetRequiredService<IWaterHeaterClient>(), protector,
+                new FixedTimeProvider("2026-11-26T05:21:20Z"),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger<SetWaterHeaterHighDemandCommandHandler>())
+            .Handle(new SetWaterHeaterHighDemandCommand(UserId, LocationId, on), default);
+
+        Assert.Equal(osoAnswer == HttpStatusCode.OK && !timesOut, result.IsSuccess);
+        AssertNoSecrets(result.IsSuccess ? result.Value : result.Error);
+        Assert.Contains(_logs.Lines, l => l.Contains("High Demand of location", StringComparison.Ordinal));
     }
 
     private sealed class CapturingLoggerProvider : ILoggerProvider
