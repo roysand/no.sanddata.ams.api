@@ -77,7 +77,7 @@ traces
 ```kql
 exceptions
 | where timestamp > ago(7d)
-| summarize count(), last = max(timestamp) by type, outerMessage
+| summarize count(), last_seen = max(timestamp) by type, outerMessage
 | order by count_ desc
 ```
 
@@ -153,8 +153,8 @@ traces
     "ExchangeRateInvalidResponse", "ExchangeRateNotPublished")
 | extend job = case(event startswith "WaterHeater", "WaterHeater", event startswith "EvCharger", "EvCharger", "Prices"),
          reason = coalesce(tostring(customDimensions.Reason), extract(@"reason: (\w+)", 1, message))
-| summarize count(), first = min(timestamp), last = max(timestamp) by job, event, reason
-| order by last desc
+| summarize count(), first_seen = min(timestamp), last_seen = max(timestamp) by job, event, reason
+| order by last_seen desc
 ```
 
 Recoveries (`WaterHeaterSampleRecovered`, `EvChargerReadRecovered`) say when a failing job started working again.
@@ -181,16 +181,16 @@ Login failures, 401/403 answers and refused requests. A burst from one account c
 let logins = traces
     | where timestamp > ago(7d)
     | where tostring(customDimensions.EventName) == "LoginFailed"
-    | summarize count() by kind = "LoginFailed", detail = coalesce(tostring(customDimensions.ReasonCode), "-");
+    | summarize count() by signal = "LoginFailed", detail = coalesce(tostring(customDimensions.ReasonCode), "-");
 let refused = traces
     | where timestamp > ago(7d)
     | extend event = tostring(customDimensions.EventName)
     | where event in ("LastAdminProtected", "UserAccessDenied", "LocationAccessDenied")
-    | summarize count() by kind = event, detail = tostring(customDimensions.CategoryName);
+    | summarize count() by signal = event, detail = tostring(customDimensions.CategoryName);
 let unauthorized = requests
     | where timestamp > ago(7d)
     | where resultCode in ("401", "403")
-    | summarize count() by kind = strcat("HTTP ", resultCode), detail = name;
+    | summarize count() by signal = strcat("HTTP ", resultCode), detail = name;
 union logins, refused, unauthorized
 | order by count_ desc
 ```
@@ -284,7 +284,7 @@ traces
 | where timestamp > ago(30d)
 | where tostring(customDimensions.EventName) in ("MeasurementsQueried", "LatestMeasurementQueried", "CostQueried",
                                                   "NorgesPrisStatusQueried")
-| summarize reads = count(), last = max(timestamp)
+| summarize reads = count(), last_seen = max(timestamp)
           by user = tostring(customDimensions.UserId), location = tostring(customDimensions.LocationId)
 | order by reads desc
 ```
