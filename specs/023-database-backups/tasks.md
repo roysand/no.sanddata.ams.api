@@ -297,7 +297,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
   `BackupAndRestore.md`. In section 3, where `compose.prod.yaml` is copied by hand, note that the backup files are
   copied the same way.
 - [X] T032 [P] In `CLAUDE.md`, add `BackupAndRestore.md` to "Related Documentation", with a one-line description.
-- [ ] T033 Run `dotnet build`, `dotnet test` and `dotnet format --verify-no-changes` (unchanged C#, but required by
+- [X] T033 Run `dotnet build`, `dotnet test` and `dotnet format --verify-no-changes` (unchanged C#, but required by
   the constitution), and `shellcheck scripts/backup/ams-db-backup.sh`. Then commit on `feature/023-database-backups`,
   push, and open a pull request.
   - **PR description:** the new scripts and guide; the image pin and that it restarts the database for a few seconds
