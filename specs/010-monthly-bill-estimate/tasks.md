@@ -37,11 +37,14 @@ files with a shell heredoc, avoid apostrophes in the text.
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm the data for the July 2026 acceptance check (quickstart step 6) exists in production, read-only:
+- [X] T001 Confirm the data for the July 2026 acceptance check (quickstart step 6) exists in production, read-only:
   hourly readings of the holiday home for 2026-07 (744 hours expected), spot prices of the location's zone
   and EURNOK rates for July, the grid tariff rate valid from 2026-07-01 (day 0.2899, night 0.1699), the capacity step
   table from 2026-07-01, the Norgespris rate for July and the 1,000 kWh holiday-home cap. Record what is missing in
   this task; it does not block the code, only T040.
+  (Done 2026-12-03: the readings are missing. The earliest reading in production's `Measurement` is 10 Nov 2026,
+  and the holiday home has readings only from 28 Nov 2026, so July has no readings to bill. The other July data was
+  not checked, since the check can't run without readings. T040 moves to the December 2026 invoice.)
 
 ---
 
@@ -323,8 +326,9 @@ end; the total = so far + projected.
   #30 the fee setting. This phase goes in its own pull request from `chore/010-polish`.)
 - [ ] T040 After deploying: set the fee (27.20) and confirm the markup (0.0319; 0.03192 has 5 decimals and is refused) of the holiday home in production,
   then run quickstart step 6 (July 2026 against the invoice) if T001 found the data. Record the result here and in
-  `specs/010-monthly-bill-estimate/checklists/requirements.md`. (Postponed 2026-11-19 by Roy, together with T001:
-  the steps are written down in `specs/_backlog/july-2026-bill-check.md`.)
+  `specs/010-monthly-bill-estimate/checklists/requirements.md`. (Postponed 2026-11-19 by Roy, together with T001.
+  Changed 2026-12-03: T001 found no July readings in production, so the check is done against the December 2026
+  invoice instead, once it arrives; the steps are in `specs/_backlog/december-2026-bill-check.md`.)
 
 ---
 
