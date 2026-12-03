@@ -251,3 +251,4 @@ docker push myregistry/ams-api:latest
 - [UserCrudEndpoints.md](UserCrudEndpoints.md) — user management API endpoints
 - [AzureDeployment.md](AzureDeployment.md) — Azure CLI commands to provision the API's Azure infrastructure
 - [ApplicationInsightsQueries.md](ApplicationInsightsQueries.md) — KQL queries for the API's logs and requests
+- [BackupAndRestore.md](BackupAndRestore.md) — nightly database backups: setup, restore, credential renewal

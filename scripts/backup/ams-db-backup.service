@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted copy of the AMS database to Azure (spec 023)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/ams-api/backup.env
+ExecStart=/opt/ams-api/backup/ams-db-backup.sh
+# The API keeps priority over the backup.
+Nice=10
+IOSchedulingClass=idle
+# A hung run would stop the next night's run from starting.
+TimeoutStartSec=1h
