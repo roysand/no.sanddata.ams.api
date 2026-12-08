@@ -11,7 +11,8 @@
 
 The deploy pipeline does not copy these; they are copied by hand, like `compose.prod.yaml` (`DockerDeployment.md`).
 
-Needs on the host: `docker` (exists), `curl` (exists), `age` (`apt install age`).
+Needs on the host: `docker` (exists), `curl` (exists), `age` 1.3.0 or newer from the release binary, because Ubuntu's `apt`
+package is too old for the post-quantum key (`BackupAndRestore.md`, section 5).
 
 ## `backup.env`
 

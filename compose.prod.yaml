@@ -64,7 +64,10 @@ services:
       - backend
 
   postgres:
-    image: timescale/timescaledb:latest-pg17
+    # Pinned on purpose (spec 023, research R9): a database copy must be restored with the TimescaleDB version it was
+    # taken with, and a floating tag changes that version whenever the image is pulled again. Change the tag only in
+    # a pull request, and note the new version in BackupAndRestore.md section 9.
+    image: timescale/timescaledb:2.30.1-pg17
     container_name: postgres
     logging: *default-logging
     restart: unless-stopped

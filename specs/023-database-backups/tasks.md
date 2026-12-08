@@ -24,7 +24,7 @@ dependency).
 - [ ] T001 On `feature/023-database-backups`, check that the baseline is green: run `dotnet build`, `dotnet test` and
   `dotnet format --verify-no-changes` from the repo root. Install `shellcheck` and `age` on the Mac
   (`brew install shellcheck age`) if missing.
-- [ ] T002 (Roy) Read the server facts and paste them:
+- [X] T002 (Roy) Read the server facts and paste them:
   - `cat /etc/os-release`, `systemctl --version | head -1` and `timedatectl | grep "Time zone"`;
   - `command -v curl age`;
   - `docker exec postgres psql -U appuser -d appdb -Atc "SELECT extversion FROM pg_extension WHERE extname =
@@ -33,6 +33,14 @@ dependency).
 
   Record them under "Server facts" in this task. They confirm research R1 (systemd, apt) and give the versions for
   T005 (the pin) and the restore (US2).
+
+  **Server facts** (read 2026-12-08):
+  - Ubuntu 24.04.5 LTS, amd64, systemd 255, time zone Etc/UTC, `curl` at `/usr/bin/curl`.
+  - `age` not installed; `apt` offers 1.1.1, which is too old for the post-quantum key, so the release binary is
+    used (BackupAndRestore.md section 5).
+  - TimescaleDB 2.30.1, PostgreSQL 17.11.
+  - Image digest `timescale/timescaledb@sha256:c79fa5891443d1cdf6de5258d4c2bdb8cde29052c45df2062b13d351e0202005`,
+    the same as the `2.30.1-pg17` tag on Docker Hub.
 
 ---
 
@@ -74,7 +82,7 @@ is made, because the script needs them and a copy made without the key in the pa
   - **The SAS:** `az storage container generate-sas --policy-name backup-writer`;
   - **`BACKUP_BLOB_CONTAINER_URL`:** how to build it from the container URL and the SAS, and that it goes only into
     `backup.env` and the password manager.
-- [ ] T005 [P] Pin the TimescaleDB image in `compose.prod.yaml`: replace `timescale/timescaledb:latest-pg17` with the
+- [X] T005 [P] Pin the TimescaleDB image in `compose.prod.yaml`: replace `timescale/timescaledb:latest-pg17` with the
   exact tag for the version T002 found (`timescale/timescaledb:<version>-pg17`).
   - Add a comment: a copy must be restored with the version it was taken with (spec 023, research R9), and the pin
     changes only on purpose, in a pull request.
@@ -141,7 +149,7 @@ no file behind; the timer shows the next run at 03:15 Oslo time.
   'https://example.invalid/c?sig=x'`, with `curl` replaced by a function) to check the URL, the Sunday and 1st
   rules, and that no URL is printed.
 - [X] T014 [US1] Fill in "Server setup" in `BackupAndRestore.md`:
-  - `sudo apt install age`;
+  - install `age` from the release binary, not `apt` (1.3.0 or newer, for the post-quantum key);
   - `sudo mkdir -p /opt/ams-api/backup`;
   - `scp` the script and the units;
   - `install -m 700`, `-m 644`, and `/etc/systemd/system/`;
