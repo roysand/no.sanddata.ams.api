@@ -27,6 +27,15 @@ brew install age
 age-keygen -o ams-backup-key.txt
 ```
 
+**Windows (PowerShell):** `winget install FiloSottile.age`, then the same `age-keygen` command. Delete the file with
+`Remove-Item ams-backup-key.txt`.
+
+> The key may be a post-quantum one (`age1pq1…`). Such a key needs `age` **1.3.0 or newer**, on the server and
+> on the machine that restores. Check with `age --version` on both. Older versions refuse the key, and the
+> backup would then fail at the encryption step. The `age` package in Debian and Ubuntu's `apt` may be older: if
+> so, install the release binary from [github.com/FiloSottile/age/releases](https://github.com/FiloSottile/age/releases)
+> into `/usr/local/bin` instead of using `apt`.
+
 1. **First**, create a password manager item named **AMS production secrets** and save the whole content of
    `ams-backup-key.txt` in it. Without the private key no copy can ever be read.
 2. Check that the item is saved, then delete the file: `rm -P ams-backup-key.txt`.
@@ -74,7 +83,55 @@ az storage container generate-sas --account-name "$ACCOUNT" --name ams-db-backup
   --policy-name backup-writer --https-only --auth-mode key -o tsv
 ```
 
-The last command prints the SAS. `BACKUP_BLOB_CONTAINER_URL` is the container's URL, a `?`, and that SAS:
+**Windows (PowerShell):** the same steps, from the repository root. The last command copies the finished URL to the
+clipboard instead of printing it.
+
+```powershell
+az login --tenant <tenant-id>     # if a plain "az login" skips your subscription
+az account set --subscription "<subscription name or id>"
+$RG      = "<resource-group>"
+$ACCOUNT = "<storage-account>"    # 3-24 lower-case letters and digits
+
+az group create --name $RG --location norwayeast
+az storage account create --name $ACCOUNT --resource-group $RG --location norwayeast `
+  --kind StorageV2 --sku Standard_LRS --access-tier Hot `
+  --allow-blob-public-access false --min-tls-version TLS1_2 --https-only true
+
+# Optional: keep deleted copies for 7 days (soft delete), so a copy deleted by mistake can be recovered.
+az storage account blob-service-properties update --account-name $ACCOUNT --resource-group $RG `
+  --enable-delete-retention true --delete-retention-days 7
+
+# Your own sign-in needs a data role to list and download copies. It can take a few minutes to apply.
+$me    = az ad signed-in-user show --query id -o tsv
+$scope = az storage account show --name $ACCOUNT --resource-group $RG --query id -o tsv
+az role assignment create --role "Storage Blob Data Contributor" `
+  --assignee-object-id $me --assignee-principal-type User --scope $scope
+
+# Fails until the role has applied: wait a few minutes and run it again.
+az storage container create --account-name $ACCOUNT --name ams-db-backups --auth-mode login
+
+# Retention. The path is quoted, because PowerShell reads a bare @ as splatting.
+az storage account management-policy create --account-name $ACCOUNT --resource-group $RG `
+  --policy '@specs/023-database-backups/contracts/lifecycle-policy.json'
+az storage account management-policy show --account-name $ACCOUNT --resource-group $RG
+
+$EXPIRY = (Get-Date).ToUniversalTime().AddYears(1).ToString("yyyy-MM-dd'T'00:00'Z'")
+$EXPIRY                           # write this date down
+az storage container policy create --account-name $ACCOUNT --container-name ams-db-backups `
+  --name backup-writer --permissions c --expiry $EXPIRY --auth-mode key
+
+$sas = az storage container generate-sas --account-name $ACCOUNT --name ams-db-backups `
+  --policy-name backup-writer --https-only --auth-mode key -o tsv
+Set-Clipboard -Value "https://$ACCOUNT.blob.core.windows.net/ams-db-backups?$sas"
+Remove-Variable sas
+```
+
+Paste the clipboard into the password manager and then into `backup.env`, then copy something else to clear it.
+
+With soft delete on, a copy that Azure deletes by age stays recoverable for 7 more days, so the real lifetime is
+7 days longer than the retention rules say. The extra cost is negligible.
+
+The last bash command prints the SAS. `BACKUP_BLOB_CONTAINER_URL` is the container's URL, a `?`, and that SAS:
 
 ```text
 https://<storage-account>.blob.core.windows.net/ams-db-backups?<SAS>
@@ -93,7 +150,8 @@ On [healthchecks.io](https://healthchecks.io):
 
 ## 5. Server setup
 
-Needs sections 2–4. From the repository root on the Mac:
+Needs sections 2–4. From the repository root on the Mac (on Windows the same `scp` works in PowerShell, with a backtick
+instead of `\` at the end of the line):
 
 ```bash
 scp scripts/backup/ams-db-backup.sh scripts/backup/ams-db-backup.service \
@@ -103,7 +161,7 @@ scp scripts/backup/ams-db-backup.sh scripts/backup/ams-db-backup.service \
 On the server, in `/tmp`:
 
 ```bash
-sudo apt install age
+sudo apt install age        # then check "age --version": see the note in section 2
 sudo mkdir -p /opt/ams-api/backup
 sudo install -o root -g root -m 700 ams-db-backup.sh /opt/ams-api/backup/
 sudo install -o root -g root -m 644 ams-db-backup.service ams-db-backup.timer /etc/systemd/system/
@@ -129,12 +187,14 @@ systemctl list-timers ams-db-backup.timer
 **Last success, size and run time:** the check's page on Healthchecks (each success ping holds the copy's name, size
 in bytes and seconds taken), or `journalctl -u ams-db-backup` on the server.
 
-**The copies**, from the Mac:
+**The copies**, from the Mac or Windows:
 
 ```bash
 az storage blob list --account-name <storage-account> --container-name ams-db-backups --auth-mode login \
   --query "[].{name:name, bytes:properties.contentLength}" -o table
 ```
+
+**Windows (PowerShell):** the same command, with a backtick at the end of the first line instead of `\`.
 
 ### Force a failure
 
@@ -170,7 +230,7 @@ access policy is wrong: fix it (section 3) and try again.
 
 ## 7. Restore
 
-On the Mac, with Docker, `az` and `age`, in an empty folder. A copy must be restored with the TimescaleDB version
+On the Mac (Windows: see the PowerShell version below), with Docker, `az` and `age`, in an empty folder. A copy must be restored with the TimescaleDB version
 in its name. The local development database (`compose.db.yaml`, PostgreSQL 16) is not used.
 
 1. **Find the newest copy** (the last name listed):
@@ -265,6 +325,51 @@ in its name. The local development database (`compose.db.yaml`, PostgreSQL 16) i
    ```
 
    Put `local.settings.json` back.
+
+### Restore on Windows (PowerShell 7)
+
+The same steps, in an empty folder, with `az`, Docker and `age` (`winget install FiloSottile.age`) installed. The SQL
+checks and the API check in step 8 are the same. Replace `<account>`, `<name>` and `<ts>` as above.
+
+```powershell
+$ACCOUNT = "<storage-account>"
+# 1-2. Find and download the newest copy.
+az storage blob list --account-name $ACCOUNT --container-name ams-db-backups --auth-mode login `
+  --prefix daily/ --query "[].name" -o tsv
+az storage blob download --account-name $ACCOUNT --container-name ams-db-backups --auth-mode login `
+  --name "daily/<name>" --file copy.dump.age
+
+# 3. It can't be read without the key. This must fail:
+docker run --rm -v "${PWD}:/restore" timescale/timescaledb:<ts>-pg17 pg_restore -l /restore/copy.dump.age
+
+# 4. Decrypt. Save the private key from the password manager as key.txt, then delete it at once.
+age -d -i key.txt -o appdb.dump copy.dump.age
+Remove-Item key.txt
+
+# 5. Scratch database.
+docker run -d --name ams-restore -p 127.0.0.1:55432:5432 `
+  -e POSTGRES_USER=appuser -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=postgres `
+  -v "${PWD}:/restore" timescale/timescaledb:<ts>-pg17
+do { Start-Sleep 2; docker exec ams-restore pg_isready -h 127.0.0.1 -U appuser *> $null } until ($LASTEXITCODE -eq 0)
+
+# 6-7. Create the database and restore.
+docker exec ams-restore createdb -U appuser appdb
+docker exec ams-restore psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS timescaledb VERSION '<ts>'"
+docker exec ams-restore psql -U appuser -d appdb -c "SELECT timescaledb_pre_restore()"
+docker exec ams-restore pg_restore -U appuser -d appdb -Fc --no-owner /restore/appdb.dump
+docker exec ams-restore psql -U appuser -d appdb -c "SELECT timescaledb_post_restore()"
+
+# 8. Row counts, from the repository root. "<" doesn't work in PowerShell: pipe the file in instead.
+$CUTOFF = "<yyyy-MM-ddTHH:mm>Z"
+$sql = Get-Content scripts/backup/restore-row-counts.sql -Raw
+$sql | ssh <user>@<host> "docker exec -i postgres psql -U appuser -d appdb -v cutoff=$CUTOFF" | Set-Content production-counts.txt
+$sql | docker exec -i ams-restore psql -U appuser -d appdb -v cutoff=$CUTOFF | Set-Content restored-counts.txt
+if (Compare-Object (Get-Content production-counts.txt) (Get-Content restored-counts.txt)) { "DIFFERENT" } else { "identical" }
+
+# 9. Clean up.
+docker rm -f -v ams-restore
+Remove-Item appdb.dump, copy.dump.age
+```
 
 **Restoring to a new server** uses the `postgres` container from `compose.prod.yaml`, with the image tag set to the
 copy's version, before the API is started. Its `appdb` already exists and is empty, so skip `createdb` in step 6, then
