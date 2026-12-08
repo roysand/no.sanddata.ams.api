@@ -32,9 +32,8 @@ age-keygen -o ams-backup-key.txt
 
 > The key may be a post-quantum one (`age1pq1…`). Such a key needs `age` **1.3.0 or newer**, on the server and
 > on the machine that restores. Check with `age --version` on both. Older versions refuse the key, and the
-> backup would then fail at the encryption step. The `age` package in Debian and Ubuntu's `apt` may be older: if
-> so, install the release binary from [github.com/FiloSottile/age/releases](https://github.com/FiloSottile/age/releases)
-> into `/usr/local/bin` instead of using `apt`.
+> backup would then fail at the encryption step. Ubuntu 24.04's `apt` package is 1.1.1, so on the server install
+> the release binary (section 5) instead of using `apt`.
 
 1. **First**, create a password manager item named **AMS production secrets** and save the whole content of
    `ams-backup-key.txt` in it. Without the private key no copy can ever be read.
@@ -158,10 +157,32 @@ scp scripts/backup/ams-db-backup.sh scripts/backup/ams-db-backup.service \
     scripts/backup/ams-db-backup.timer scripts/backup/backup.env.example <user>@<host>:/tmp/
 ```
 
-On the server, in `/tmp`:
+On the server, in `/tmp`.
+
+**Install `age` from the release, not `apt`** (Ubuntu 24.04's package is 1.1.1, too old for the post-quantum key; the
+snap updates itself and its `/snap/bin` may not be on a systemd service's PATH). `uname -m` says which file:
+`x86_64` is `amd64`, `aarch64` is `arm64`. The checksum is on the release page,
+[github.com/FiloSottile/age/releases](https://github.com/FiloSottile/age/releases), next to each file. The values below
+are for v1.4.0:
+
+| File | sha256 |
+|---|---|
+| `age-v1.4.0-linux-amd64.tar.gz` | `63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd` |
+| `age-v1.4.0-linux-arm64.tar.gz` | `2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436` |
 
 ```bash
-sudo apt install age        # then check "age --version": see the note in section 2
+V=v1.4.0; A=amd64                                   # or A=arm64
+curl -fsSLO "https://github.com/FiloSottile/age/releases/download/$V/age-$V-linux-$A.tar.gz"
+sha256sum "age-$V-linux-$A.tar.gz"                  # must match the table (or the release page, for a newer version)
+tar xzf "age-$V-linux-$A.tar.gz"
+sudo install -o root -g root -m 755 age/age age/age-keygen /usr/local/bin/
+rm -rf age "age-$V-linux-$A.tar.gz"
+age --version                                       # must be 1.3.0 or newer; if it isn't, an older age is earlier on the PATH
+```
+
+To update `age` later, repeat this with the new version. Then the backup job:
+
+```bash
 sudo mkdir -p /opt/ams-api/backup
 sudo install -o root -g root -m 700 ams-db-backup.sh /opt/ams-api/backup/
 sudo install -o root -g root -m 644 ams-db-backup.service ams-db-backup.timer /etc/systemd/system/
