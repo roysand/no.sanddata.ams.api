@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a .NET 10 ASP.NET Core Web API that ingests electrical grid power-usage measurements from field sensors and persists them for later use. It follows Clean Architecture with vertical slices, using JWT (user/UI access) and API Key (sensor/system ingestion) authentication. A UI consuming this API's data will be built later, as a separate effort.
+This is a .NET 11 ASP.NET Core Web API that ingests electrical grid power-usage measurements from field sensors and persists them for later use. It follows Clean Architecture with vertical slices, using JWT (user/UI access) and API Key (sensor/system ingestion) authentication. A UI consuming this API's data will be built later, as a separate effort.
 
 **Key Stack:**
-- Framework: ASP.NET Core 10
+- Framework: ASP.NET Core 11
 - REST: FastEndpoints
 - CQRS: Custom implementation (no external CQRS framework dependencies)
 - Database: Entity Framework Core (SQL Server or PostgreSQL — provider TBD, EF Core keeps the switch cheap)

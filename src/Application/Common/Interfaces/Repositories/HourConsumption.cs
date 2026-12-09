@@ -11,5 +11,5 @@ public class HourConsumption
     public DateTime BucketStart { get; set; }
     public double AvgPowerWatts { get; set; }
 
-    public decimal ConsumptionKwh => (decimal)AvgPowerWatts / 1_000m;
+    public decimal ConsumptionKwh => WattsToDecimal.Convert(AvgPowerWatts) / 1_000m;
 }

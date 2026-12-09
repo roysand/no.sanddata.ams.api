@@ -36,13 +36,13 @@ public class PricingValidatorTests
         Assert.False(
             new AddPriceRateValidator().Validate(new AddPriceRateRequest("ElectricityTax", Date, (decimal)value)).IsValid);
 
+    public static TheoryData<decimal> BoundaryFees => new() { 0m, 100m, 0.0713m };
+
     [Theory]
-    [InlineData(0)]
-    [InlineData(100)]
-    [InlineData(0.0713)]
-    public void AddPriceRate_TheBoundaryFees_Pass(double value) =>
+    [MemberData(nameof(BoundaryFees))]
+    public void AddPriceRate_TheBoundaryFees_Pass(decimal value) =>
         Assert.True(
-            new AddPriceRateValidator().Validate(new AddPriceRateRequest("EnovaFee", Date, (decimal)value)).IsValid);
+            new AddPriceRateValidator().Validate(new AddPriceRateRequest("EnovaFee", Date, value)).IsValid);
 
     [Fact]
     public void AddPriceRate_ACapIsKwhPerMonth_AboveZeroAndAtMost99999()
@@ -123,31 +123,41 @@ public class PricingValidatorTests
 
     // ---- location pricing -------------------------------------------------------------------------------------
 
+    public static TheoryData<decimal, bool> MarkupLimits => new()
+    {
+        { 0m, true },
+        { 0.0250m, true },
+        { 100m, true },
+        { -0.01m, false },
+        { 100.0001m, false },
+        { 0.02501m, false },
+    };
+
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(0.0250, true)]
-    [InlineData(100, true)]
-    [InlineData(-0.01, false)]
-    [InlineData(100.0001, false)]
-    [InlineData(0.02501, false)]
-    public void SetLocationPricing_TheMarkupLimits(double markup, bool valid) =>
+    [MemberData(nameof(MarkupLimits))]
+    public void SetLocationPricing_TheMarkupLimits(decimal markup, bool valid) =>
         Assert.Equal(
             valid,
             new SetLocationPricingValidator()
-                .Validate(new SetLocationPricingRequest(Guid.NewGuid(), null, (decimal)markup)).IsValid);
+                .Validate(new SetLocationPricingRequest(Guid.NewGuid(), null, markup)).IsValid);
+
+    public static TheoryData<decimal?, bool> MonthlyFeeLimits => new()
+    {
+        { null, true },
+        { 0m, true },
+        { 27.20m, true },
+        { 10000m, true },
+        { -0.01m, false },
+        { 10000.01m, false },
+        { 27.20001m, false },
+    };
 
     [Theory]
-    [InlineData(null, true)]
-    [InlineData(0d, true)]
-    [InlineData(27.20, true)]
-    [InlineData(10000d, true)]
-    [InlineData(-0.01, false)]
-    [InlineData(10000.01, false)]
-    [InlineData(27.20001, false)]
-    public void SetLocationPricing_TheMonthlyFeeLimits(double? fee, bool valid)
+    [MemberData(nameof(MonthlyFeeLimits))]
+    public void SetLocationPricing_TheMonthlyFeeLimits(decimal? fee, bool valid)
     {
         FluentValidation.Results.ValidationResult result = new SetLocationPricingValidator().Validate(
-            new SetLocationPricingRequest(Guid.NewGuid(), null, 0m, SupplierMonthlyFee: (decimal?)fee));
+            new SetLocationPricingRequest(Guid.NewGuid(), null, 0m, SupplierMonthlyFee: fee));
 
         Assert.Equal(valid, result.IsValid);
         if (!valid)

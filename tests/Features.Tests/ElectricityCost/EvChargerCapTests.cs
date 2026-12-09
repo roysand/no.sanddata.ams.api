@@ -101,9 +101,10 @@ public class EvChargerCapTests
         Meter(Priced, 1m);
     }
 
+    public static TheoryData<bool, decimal> RateByCarIncluded => new() { { true, 1.00m }, { false, 0.40m } };
+
     [Theory]
-    [InlineData(true, 1.00)]
-    [InlineData(false, 0.40)]
+    [MemberData(nameof(RateByCarIncluded))]
     public async Task HourlyCosts_CountTheCarTowardTheCapOnlyWhenIncluded(bool included, decimal expectedRate)
     {
         _cabin.SetIncludeEvCharger(included);
@@ -145,8 +146,7 @@ public class EvChargerCapTests
     }
 
     [Theory]
-    [InlineData(true, 1.00)]
-    [InlineData(false, 0.40)]
+    [MemberData(nameof(RateByCarIncluded))]
     public async Task DayPrices_CountTheCarTowardTheCapOnlyWhenIncluded(bool included, decimal expectedRate)
     {
         _cabin.SetIncludeEvCharger(included);
