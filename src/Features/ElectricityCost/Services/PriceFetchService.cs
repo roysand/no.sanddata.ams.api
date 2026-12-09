@@ -23,7 +23,6 @@ public class PriceFetchService(
     ILogger<PriceFetchService> logger) : BackgroundService
 {
     private const string EurNok = "EURNOK";
-    private const string TokenMissingCode = "SpotPrice.TokenMissing";
     private static readonly TimeSpan DefaultInterval = TimeSpan.FromHours(6);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -105,15 +104,15 @@ public class PriceFetchService(
         IElectricityPriceRepository<ElectricityPrice> prices,
         CancellationToken ct)
     {
-        // Tomorrow counts as stored once its last hour is: ENTSO-E may leave out hours whose price repeats,
-        // so requiring every hour could keep the service retrying until midnight.
-        (_, DateTime toUtc) = PriceFetchSchedule.TomorrowUtc(DateTime.UtcNow);
-        DateTime lastHourUtc = toUtc.AddHours(-1);
+        // A day's prices are published all at once, so any stored hour of tomorrow means it has arrived.
+        // Requiring a particular hour could keep the service retrying until midnight: ENTSO-E may leave out
+        // hours whose price repeats the one before.
+        (DateTime fromUtc, DateTime toUtc) = PriceFetchSchedule.TomorrowUtc(DateTime.UtcNow);
 
         foreach (string zone in zones)
         {
             IReadOnlyList<ElectricityPrice> stored =
-                await prices.GetByRegionAndHourRangeAsync(zone, lastHourUtc, toUtc, ct);
+                await prices.GetByRegionAndHourRangeAsync(zone, fromUtc, toUtc, ct);
             if (stored.Count == 0)
             {
                 return false;
@@ -191,7 +190,8 @@ public class PriceFetchService(
 
     // An unsupported zone or a missing ENTSO-E token fails on every attempt: retrying until midnight won't help.
     private static bool CanNeverSucceed(Result result) =>
-        result.IsFailure && (result.Error.Type == ErrorType.Validation || result.Error.Code == TokenMissingCode);
+        result.IsFailure
+        && (result.Error.Type == ErrorType.Validation || result.Error.Code == ISpotPriceClient.TokenMissingCode);
 
     // NotFound means "not published / no data yet" - expected on a normal cycle, and the client already logged it.
     private void LogIfFailed(Result result)
