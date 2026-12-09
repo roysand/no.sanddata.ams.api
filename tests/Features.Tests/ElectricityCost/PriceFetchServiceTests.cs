@@ -19,6 +19,15 @@ public class PriceFetchServiceTests
     private readonly ISpotPriceClient _spotClient = Substitute.For<ISpotPriceClient>();
     private readonly IExchangeRateClient _fxClient = Substitute.For<IExchangeRateClient>();
 
+    private readonly TaskCompletionSource _cycleStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // Every cycle begins by reading the locations.
+    public PriceFetchServiceTests() => _locations
+        .When(l => l.FindAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<Location, bool>>>(),
+            Arg.Any<CancellationToken>(), Arg.Any<bool>()))
+        .Do(_ => _cycleStarted.TrySetResult());
+
     private PriceFetchService CreateService()
     {
         var services = new ServiceCollection();
@@ -40,7 +49,9 @@ public class PriceFetchServiceTests
     {
         PriceFetchService service = CreateService();
         await service.StartAsync(CancellationToken.None);
-        await Task.Delay(300); // first cycle runs immediately on start
+        // The first cycle runs on start, on a thread-pool thread: stopping before it begins would skip it.
+        // Once begun, StopAsync waits for it to finish (the substitutes ignore cancellation).
+        await _cycleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await service.StopAsync(CancellationToken.None);
     }
 
