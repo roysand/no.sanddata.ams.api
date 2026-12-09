@@ -11,7 +11,9 @@ using Microsoft.Extensions.Logging;
 namespace Features.ElectricityCost.Services;
 
 /// <summary>
-/// Periodically fetches day-ahead spot prices (per distinct Location.Zone) and the EUR/NOK rate.
+/// Fetches day-ahead spot prices (per distinct Location.Zone) and the EUR/NOK rate.
+/// Runs at start-up, every PriceFetch:IntervalHours, and at 13:00 Oslo time, then every 30 minutes until
+/// tomorrow's prices are stored (see <see cref="PriceFetchSchedule"/>).
 /// Idempotent: rows that already exist are skipped, so every cycle can safely re-fetch today and tomorrow.
 /// Expected failures are returned as <see cref="Result"/> values and logged; they never escape a cycle.
 /// </summary>
@@ -21,28 +23,47 @@ public class PriceFetchService(
     ILogger<PriceFetchService> logger) : BackgroundService
 {
     private const string EurNok = "EURNOK";
+    private static readonly TimeSpan DefaultInterval = TimeSpan.FromHours(6);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        double hours = configuration.GetValue("PriceFetch:IntervalHours", 6.0);
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(hours));
-
-        do
+        var interval = TimeSpan.FromHours(configuration.GetValue("PriceFetch:IntervalHours", 6.0));
+        if (interval <= TimeSpan.Zero)
         {
+            interval = DefaultInterval; // a zero or negative setting would otherwise fetch in a tight loop
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            bool tomorrowStored = false;
+
             // Last-resort guard only: an unhandled exception in a BackgroundService stops the whole API host.
             // Expected failures (HTTP, parsing, missing data) are Results and never reach this catch.
             try
             {
-                await FetchAsync(stoppingToken);
+                tomorrowStored = await FetchAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 LogMessages.PriceFetchFailed(logger, "Unexpected", ex);
             }
-        } while (await timer.WaitForNextTickAsync(stoppingToken));
+
+            TimeSpan delay = PriceFetchSchedule.NextDelay(DateTime.UtcNow, tomorrowStored, interval);
+            try
+            {
+                await Task.Delay(delay, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
     }
 
-    private async Task FetchAsync(CancellationToken ct)
+    /// <returns>
+    /// Whether nothing is left to wait for: tomorrow's (Oslo) prices are stored for every zone that can be fetched.
+    /// </returns>
+    private async Task<bool> FetchAsync(CancellationToken ct)
     {
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         IServiceProvider sp = scope.ServiceProvider;
@@ -55,19 +76,50 @@ public class PriceFetchService(
         DateTime today = DateTime.UtcNow.Date;
         DateTime to = today.AddDays(2);
 
-        IEnumerable<string> zones = (await locations.FindAsync(_ => true, ct, noTrack: true))
+        var zones = (await locations.FindAsync(_ => true, ct, noTrack: true))
             .Where(l => l is not null)
             .Select(l => l!.Zone)
-            .Distinct();
+            .Distinct()
+            .ToList();
 
+        var awaited = new List<string>();
         foreach (string zone in zones)
         {
             Result<int> stored = await StoreSpotPricesAsync(zone, today, to, spotClient, prices, ct);
             LogIfFailed(stored);
+            if (!CanNeverSucceed(stored))
+            {
+                awaited.Add(zone);
+            }
         }
 
         Result exchangeRate = await StoreExchangeRateAsync(DateOnly.FromDateTime(today), rates, fxClient, ct);
         LogIfFailed(exchangeRate);
+
+        return await TomorrowStoredAsync(awaited, prices, ct);
+    }
+
+    private static async Task<bool> TomorrowStoredAsync(
+        List<string> zones,
+        IElectricityPriceRepository<ElectricityPrice> prices,
+        CancellationToken ct)
+    {
+        // A day's prices are published all at once, so any stored hour of tomorrow means it has arrived.
+        // Requiring a particular hour could keep the service retrying until midnight: ENTSO-E may leave out
+        // hours whose price repeats the one before.
+        (DateTime fromUtc, DateTime toUtc) = PriceFetchSchedule.TomorrowUtc(DateTime.UtcNow);
+
+        foreach (string zone in zones)
+        {
+            IReadOnlyList<ElectricityPrice> stored =
+                await prices.GetByRegionAndHourRangeAsync(zone, fromUtc, toUtc, ct);
+            if (stored.Count == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task<Result<int>> StoreSpotPricesAsync(
@@ -135,6 +187,11 @@ public class PriceFetchService(
         LogMessages.ExchangeRateStored(logger, date);
         return Result.Success();
     }
+
+    // An unsupported zone or a missing ENTSO-E token fails on every attempt: retrying until midnight won't help.
+    private static bool CanNeverSucceed(Result result) =>
+        result.IsFailure
+        && (result.Error.Type == ErrorType.Validation || result.Error.Code == ISpotPriceClient.TokenMissingCode);
 
     // NotFound means "not published / no data yet" - expected on a normal cycle, and the client already logged it.
     private void LogIfFailed(Result result)

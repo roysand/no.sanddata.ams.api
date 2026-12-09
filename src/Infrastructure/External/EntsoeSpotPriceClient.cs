@@ -41,7 +41,7 @@ public class EntsoeSpotPriceClient(
     private static readonly Error UnsupportedZone = Error.Validation(
         "SpotPrice.UnsupportedZone", "No ENTSO-E bidding zone is configured for the requested price region");
     private static readonly Error TokenMissing = Error.Problem(
-        "SpotPrice.TokenMissing", "ENTSO-E security token is not configured");
+        ISpotPriceClient.TokenMissingCode, "ENTSO-E security token is not configured");
     private static readonly Error Unavailable = Error.Problem(
         "SpotPrice.Unavailable", "ENTSO-E could not be reached");
     private static readonly Error InvalidResponse = Error.Problem(
