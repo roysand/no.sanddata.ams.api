@@ -252,7 +252,7 @@ through the API requires an Admin, so the very first account is inserted once by
 already have run so the `Role` rows exist.
 
 1. Generate the password hash with the same library and cost the API uses (BCrypt, work factor 12). Save as `hash.cs`
-   and run it (needs the .NET 10 SDK; no project required):
+   and run it (needs the .NET 11 SDK; no project required):
 
    ```csharp
    #:package BCrypt.Net-Next@4.0.3

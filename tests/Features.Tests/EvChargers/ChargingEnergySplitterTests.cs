@@ -143,14 +143,19 @@ public class ChargingEnergySplitterTests
         Assert.All(hours, h => Assert.Equal(2m, h.Kwh));
     }
 
-    [Theory]
-    [InlineData("2026-10-04T17:52:08Z", "2026-10-05T11:28:38Z", 33.982)]
-    [InlineData("2026-10-08T22:30:00Z", "2026-10-09T00:30:00Z", 8.0)]
-    [InlineData("2026-10-08T18:10:00Z", "2026-10-08T18:40:00Z", 0.0)]
-    public void TheHours_AlwaysAddUpToTheSession(string start, string end, double total)
+    public static TheoryData<string, string, decimal> Sessions => new()
     {
-        IReadOnlyList<ChargingHourSplit> hours = Split(start, end, (decimal)total);
+        { "2026-10-04T17:52:08Z", "2026-10-05T11:28:38Z", 33.982m },
+        { "2026-10-08T22:30:00Z", "2026-10-09T00:30:00Z", 8.0m },
+        { "2026-10-08T18:10:00Z", "2026-10-08T18:40:00Z", 0.0m },
+    };
 
-        Assert.Equal((decimal)total, Math.Round(hours.Sum(h => h.Kwh), 4));
+    [Theory]
+    [MemberData(nameof(Sessions))]
+    public void TheHours_AlwaysAddUpToTheSession(string start, string end, decimal total)
+    {
+        IReadOnlyList<ChargingHourSplit> hours = Split(start, end, total);
+
+        Assert.Equal(total, Math.Round(hours.Sum(h => h.Kwh), 4));
     }
 }

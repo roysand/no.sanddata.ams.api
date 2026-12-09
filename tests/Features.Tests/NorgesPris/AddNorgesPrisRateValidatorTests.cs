@@ -15,11 +15,12 @@ public class AddNorgesPrisRateValidatorTests
     public void Validate_AValidRequest_Passes() =>
         Assert.True(_validator.Validate(Request()).IsValid);
 
+    public static TheoryData<decimal> BoundaryAmounts => new() { 0m, 100m, 0.4567m };
+
     [Theory]
-    [InlineData(0)]
-    [InlineData(100)]
-    [InlineData(0.4567)]
-    public void Validate_BoundaryAmounts_Pass(double amount) => Assert.True(_validator.Validate(Request(rate: (decimal)amount, tax: (decimal)amount)).IsValid);
+    [MemberData(nameof(BoundaryAmounts))]
+    public void Validate_BoundaryAmounts_Pass(decimal amount) =>
+        Assert.True(_validator.Validate(Request(rate: amount, tax: amount)).IsValid);
 
     [Fact]
     public void Validate_ANegativeRate_IsRejected() =>

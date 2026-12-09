@@ -178,9 +178,10 @@ public class NorgesPrisStatusHandlerTests
         Assert.Equal(3.7m, item.KwhSoFar);
     }
 
+    public static TheoryData<bool, decimal> KwhByCarIncluded => new() { { true, 13.7m }, { false, 3.7m } };
+
     [Theory]
-    [InlineData(true, 13.7)]
-    [InlineData(false, 3.7)]
+    [MemberData(nameof(KwhByCarIncluded))]
     public async Task TheCar_CountsOnlyWhenCountedWithTheHouse(bool included, decimal expected)
     {
         Location cabin = Add("Cabin", holidayHome: true);
@@ -224,10 +225,15 @@ public class NorgesPrisStatusHandlerTests
         Assert.False(item.OverLimit);
     }
 
+    public static TheoryData<decimal, bool, decimal> OverLimitCases => new()
+    {
+        { 999.9m, false, 0m },
+        { 1000m, true, 0m },
+        { 1043.62m, true, 43.62m },
+    };
+
     [Theory]
-    [InlineData(999.9, false, 0)]
-    [InlineData(1000, true, 0)]
-    [InlineData(1043.62, true, 43.62)]
+    [MemberData(nameof(OverLimitCases))]
     public async Task OverTheLimit_IsAtOrAboveIt_AndSaysByHowMuch(decimal kwh, bool over, decimal by)
     {
         Location cabin = Add("Cabin", holidayHome: true);

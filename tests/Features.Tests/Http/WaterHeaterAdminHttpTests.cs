@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using Application.WaterHeaters;
 using Domain.Common;
 using Features.WaterHeaters.Commands;
