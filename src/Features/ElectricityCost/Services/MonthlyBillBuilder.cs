@@ -73,6 +73,7 @@ public sealed record MonthlyBill(
 /// </summary>
 public static class MonthlyBillBuilder
 {
+    /// <param name="location"></param>
     /// <param name="soFar">The hours that have passed, one per hour with a reading.</param>
     /// <param name="projected">The projected hours of the rest of the month; empty for a month that has ended.</param>
     /// <param name="capacity">The capacity charge of the month (from the hours so far).</param>
