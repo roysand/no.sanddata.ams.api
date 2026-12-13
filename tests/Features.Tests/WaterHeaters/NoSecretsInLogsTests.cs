@@ -1,8 +1,10 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Application.Common.Interfaces.External;
 using Application.Common.Interfaces.Repositories;
 using Application.Common.Interfaces.Security;
+using Application.WaterHeaters;
 using Domain.Common;
 using Domain.Common.Entities;
 using Features.Tests.NorgesPris;
@@ -178,6 +180,48 @@ public class NoSecretsInLogsTests
             // A success logs nothing in the sampler; the check is that nothing logged anywhere holds a secret.
             Assert.DoesNotContain(_logs.Lines, l => l.Contains(OsoSamples.Key) || l.Contains(OsoSamples.DeviceId));
         }
+    }
+
+    public static TheoryData<Exception, string> ConnectionFailures => new()
+    {
+        { new TaskCanceledException($"timed out for {OsoSamples.DeviceId}"), "Timeout" },
+        {
+            new HttpRequestException(HttpRequestError.NameResolutionError, $"no host for {OsoSamples.DeviceId}",
+                new SocketException((int)SocketError.HostNotFound)),
+            "NameResolutionError/HostNotFound"
+        },
+        {
+            new HttpRequestException(HttpRequestError.ConnectionError, $"refused for {OsoSamples.DeviceId}",
+                new SocketException((int)SocketError.ConnectionRefused)),
+            "ConnectionError/ConnectionRefused"
+        },
+        {
+            new HttpRequestException(HttpRequestError.SecureConnectionError, $"TLS failed for {OsoSamples.DeviceId}"),
+            "SecureConnectionError"
+        },
+        { new HttpRequestException($"failed for {OsoSamples.DeviceId}"), "Unknown" },
+    };
+
+    /// <summary>The log says why OSO gave no answer, for reads and the High Demand switch, without any secret.</summary>
+    [Theory]
+    [MemberData(nameof(ConnectionFailures), DisableDiscoveryEnumeration = true)]
+    public async Task ConnectionFailure_LogsTheCauseButNoSecrets(Exception failure, string cause)
+    {
+        _oso.Throw = failure;
+        await using ServiceProvider sp = Build();
+        IWaterHeaterClient client = sp.GetRequiredService<IWaterHeaterClient>();
+        var credentials = new WaterHeaterCredentials(LocationId, OsoSamples.DeviceId, OsoSamples.Key);
+
+        await client.GetSampleAsync(credentials, default);
+        await client.SetHighDemandAsync(credentials, on: true, default);
+
+        foreach (string call in new[] { "ActualLoad", "Status", "HighDemand" })
+        {
+            Assert.Contains(_logs.Lines, l => l.Contains(
+                $"({call}) (reason: Unavailable, cause: {cause})", StringComparison.Ordinal));
+        }
+
+        AssertNoSecrets();
     }
 
     /// <summary>
