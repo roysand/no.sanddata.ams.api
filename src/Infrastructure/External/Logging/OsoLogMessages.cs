@@ -27,6 +27,16 @@ internal static class OsoLogMessages
             new EventId(1822, nameof(InvalidResponse)),
             "OSO answer for location {LocationId} ({Call}) could not be used (reason: InvalidResponse)");
 
+    private static readonly Action<ILogger, Guid, string, int, bool, Exception?> _rateLimited =
+        LoggerMessage.Define<Guid, string, int, bool>(
+            LogLevel.Warning,
+            new EventId(1823, nameof(RateLimited)),
+            "OSO request for location {LocationId} ({Call}) failed with HTTP 429; no reads for {PauseSeconds} s " +
+            "(asked for by OSO: {AskedByOso})");
+
+    public static void RateLimited(ILogger logger, Guid locationId, string call, TimeSpan pause, bool askedByOso)
+        => _rateLimited(logger, locationId, call, (int)Math.Ceiling(pause.TotalSeconds), askedByOso, null);
+
     public static void RequestFailed(ILogger logger, Guid locationId, string call, int statusCode)
         => _requestFailed(logger, locationId, call, statusCode, null);
 

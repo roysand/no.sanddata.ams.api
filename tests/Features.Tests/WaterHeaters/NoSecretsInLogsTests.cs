@@ -52,6 +52,7 @@ public class NoSecretsInLogsTests
         else
         {
             // The control case: the same client without RemoveAllLoggers.
+            services.AddSingleton(new OsoRateLimitPause(TimeProvider.System));
             services.AddHttpClient<IWaterHeaterClient, OsoWaterHeaterClient>(c =>
                     c.BaseAddress = new Uri("https://api.osoenergy.no/water-heater-api/"))
                 .ConfigurePrimaryHttpMessageHandler(() => _oso);
@@ -98,6 +99,7 @@ public class NoSecretsInLogsTests
         ISecretProtector protector = sp.GetRequiredService<ISecretProtector>();
         IWaterHeaterClient client = sp.GetRequiredService<IWaterHeaterClient>();
         ILoggerFactory loggers = sp.GetRequiredService<ILoggerFactory>();
+        WaterHeaterStateCache cache = StateCache(client, logger: loggers.CreateLogger<WaterHeaterStateCache>());
 
         ILocationRepository<Location> locations = Substitute.For<ILocationRepository<Location>>();
         locations.GetByIdAsync(LocationId, Arg.Any<CancellationToken>()).Returns(Location());
@@ -107,7 +109,7 @@ public class NoSecretsInLogsTests
         heaters.Insert(Arg.Do<WaterHeater>(h => saved = h));
 
         Result<WaterHeaterSettingsResponse> connected = await new ConnectWaterHeaterCommandHandler(
-                locations, heaters, client, protector, new FixedTimeProvider("2026-11-19T18:08:31Z"),
+                locations, heaters, client, cache, protector, new FixedTimeProvider("2026-11-19T18:08:31Z"),
                 loggers.CreateLogger<ConnectWaterHeaterCommandHandler>())
             .Handle(new ConnectWaterHeaterCommand(UserId, LocationId, OsoSamples.Key, OsoSamples.DeviceId), default);
 
@@ -116,7 +118,7 @@ public class NoSecretsInLogsTests
             saved ?? new WaterHeater(Guid.NewGuid(), LocationId, OsoSamples.DeviceId,
                 protector.Protect(OsoSamples.Key, LocationId), WaterHeaterTestData.KeyExpiresOn));
         Result<WaterHeaterStateResponse> state = await new GetWaterHeaterStateQueryHandler(
-                locations, heaters, client, protector, new FixedTimeProvider("2026-11-19T18:08:31Z"),
+                locations, heaters, cache, protector, new FixedTimeProvider("2026-11-19T18:08:31Z"),
                 loggers.CreateLogger<GetWaterHeaterStateQueryHandler>())
             .Handle(new GetWaterHeaterStateQuery(UserId, false, LocationId), default);
 
@@ -158,6 +160,7 @@ public class NoSecretsInLogsTests
             .AddSingleton(Substitute.For<IWaterHeaterPowerSampleRepository<WaterHeaterPowerSample>>())
             .AddSingleton(sp.GetRequiredService<IWaterHeaterClient>())
             .AddSingleton(protector)
+            .AddSingleton(StateCache(sp.GetRequiredService<IWaterHeaterClient>()))
             .BuildServiceProvider();
 
         var sampler = new WaterHeaterSamplingService(
@@ -234,6 +237,7 @@ public class NoSecretsInLogsTests
     [InlineData(true, HttpStatusCode.Unauthorized, false)]
     [InlineData(false, HttpStatusCode.NotFound, false)]
     [InlineData(true, HttpStatusCode.ServiceUnavailable, false)]
+    [InlineData(true, HttpStatusCode.TooManyRequests, false)]
     [InlineData(true, HttpStatusCode.OK, true)]
     public async Task HighDemandSwitch_LogsNoSecrets(bool on, HttpStatusCode osoAnswer, bool timesOut)
     {
@@ -253,7 +257,8 @@ public class NoSecretsInLogsTests
                 protector.Protect(OsoSamples.Key, LocationId), WaterHeaterTestData.KeyExpiresOn));
 
         Result<WaterHeaterHighDemandResponse> result = await new SetWaterHeaterHighDemandCommandHandler(
-                locations, heaters, sp.GetRequiredService<IWaterHeaterClient>(), protector,
+                locations, heaters, sp.GetRequiredService<IWaterHeaterClient>(),
+                StateCache(sp.GetRequiredService<IWaterHeaterClient>()), protector,
                 new FixedTimeProvider("2026-11-26T05:21:20Z"),
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<SetWaterHeaterHighDemandCommandHandler>())
             .Handle(new SetWaterHeaterHighDemandCommand(UserId, LocationId, on), default);

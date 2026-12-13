@@ -67,7 +67,10 @@ There is no field for the key.
 
 `GET /api/locations/{locationId}/water-heater` (owner or viewer of the location, or Admin)
 
-Reads OSO at the time of the request (four calls in parallel, research R2).
+Reads OSO with four calls in parallel (research R2), at most once every 2 minutes per heater: everyone who asks within
+that time gets the same reading (changed 2026-12-13, after OSO answered 429). A failure is shared for 1 minute. When OSO
+is unavailable, the last good reading is given for up to 10 minutes after it was read; `readingTime` and `ageSeconds`
+are always the reading's own. A High Demand switch, a new connection and a removal clear the shared reading.
 
 ```json
 {
@@ -106,7 +109,7 @@ Reads OSO at the time of the request (four calls in parallel, research R2).
 | `502` | OSO rejected the key or device id: "OSO rejected the key or device id; an Admin must reconnect the water heater" | `WaterHeater.Rejected` |
 | `502` | OSO answered in an unexpected way | `WaterHeater.InvalidResponse` |
 | `502` | The stored key cannot be decrypted (encryption key changed): an Admin must reconnect | `WaterHeater.KeyUnreadable` |
-| `503` | OSO unavailable or no answer within 10 s | `WaterHeater.Unavailable` |
+| `503` | OSO unavailable, rate-limiting or no answer within 10 s, and no good reading from the last 10 minutes | `WaterHeater.Unavailable` |
 
 `Rejected` is `502` here but `400` on connect: on connect the Admin sent the bad value; here the stored value has gone
 bad at OSO's end, which is an upstream failure, not the caller's request.

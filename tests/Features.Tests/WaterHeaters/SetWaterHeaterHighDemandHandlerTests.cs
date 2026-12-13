@@ -7,6 +7,7 @@ using Domain.Common.Entities;
 using Features.Tests.NorgesPris;
 using Features.WaterHeaters.Commands;
 using Features.WaterHeaters.Handlers;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using static Features.Tests.WaterHeaters.WaterHeaterTestData;
@@ -24,8 +25,11 @@ public class SetWaterHeaterHighDemandHandlerTests
     private readonly IWaterHeaterClient _client = Substitute.For<IWaterHeaterClient>();
     private readonly ISecretProtector _protector = Substitute.For<ISecretProtector>();
 
+    private readonly WaterHeaterStateCache _cache;
+
     public SetWaterHeaterHighDemandHandlerTests()
     {
+        _cache = StateCache(_client);
         _locations.GetByIdAsync(LocationId, Arg.Any<CancellationToken>()).Returns(Location());
         _heaters.GetByLocationAsync(LocationId, Arg.Any<CancellationToken>()).Returns(Heater());
         _protector.Unprotect("v1:protected", LocationId).Returns(Result.Success(OsoSamples.Key));
@@ -37,7 +41,7 @@ public class SetWaterHeaterHighDemandHandlerTests
 
     private Task<Result<WaterHeaterHighDemandResponse>> Switch(bool on) =>
         new SetWaterHeaterHighDemandCommandHandler(
-                _locations, _heaters, _client, _protector, new FixedTimeProvider(Now),
+                _locations, _heaters, _client, _cache, _protector, new FixedTimeProvider(Now),
                 NullLogger<SetWaterHeaterHighDemandCommandHandler>.Instance)
             .Handle(new SetWaterHeaterHighDemandCommand(UserId, LocationId, on), default);
 
@@ -131,6 +135,26 @@ public class SetWaterHeaterHighDemandHandlerTests
 
         Assert.Equal(code, result.Error.Code);
         await _client.DidNotReceive().GetStateAsync(Arg.Any<WaterHeaterCredentials>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheStateFromBeforeTheSwitch_IsNotUsedAgain(bool switches)
+    {
+        var credentials = new WaterHeaterCredentials(LocationId, OsoSamples.DeviceId, OsoSamples.Key);
+        await _cache.GetAsync(credentials, default);
+        _client.GetStateAsync(Arg.Any<WaterHeaterCredentials>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<WaterHeaterReading>(WaterHeaterErrors.Unavailable));
+        if (!switches)
+        {
+            _client.SetHighDemandAsync(Arg.Any<WaterHeaterCredentials>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+                .Returns(Result.Failure(WaterHeaterErrors.Unavailable));
+        }
+
+        await Switch(on: true);
+
+        Assert.True((await _cache.GetAsync(credentials, default)).IsFailure);
     }
 
     [Fact]

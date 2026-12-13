@@ -66,6 +66,13 @@ internal static class LogMessages
             "Water heater High Demand of location {LocationId} not switched by {ActingUserId} " +
             "(on: {On}, reason: {Reason})");
 
+    private static readonly Action<ILogger, Guid, string, int, Exception?> _lastGoodStateUsed =
+        LoggerMessage.Define<Guid, string, int>(
+            LogLevel.Warning,
+            new EventId(1809, nameof(WaterHeaterLastGoodStateUsed)),
+            "Water heater state of location {LocationId} could not be read (reason: {Reason}); " +
+            "the one read {Seconds} s ago is used");
+
     private static readonly Action<ILogger, Guid, string, Exception?> _sampleFailing =
         LoggerMessage.Define<Guid, string>(
             LogLevel.Warning,
@@ -136,6 +143,9 @@ internal static class LogMessages
     public static void WaterHeaterHighDemandFailed(
         ILogger logger, Guid actingUserId, Guid locationId, bool on, string reason)
         => _highDemandFailed(logger, locationId, actingUserId, on, reason, null);
+
+    public static void WaterHeaterLastGoodStateUsed(ILogger logger, Guid locationId, string reason, int seconds)
+        => _lastGoodStateUsed(logger, locationId, reason, seconds, null);
 
     public static void WaterHeaterSampleFailing(ILogger logger, Guid locationId, string reason)
         => _sampleFailing(logger, locationId, reason, null);

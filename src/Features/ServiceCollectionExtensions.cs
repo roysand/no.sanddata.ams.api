@@ -26,6 +26,8 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<Features.EvChargers.Services.EvChargerReadService>();
         // Spec 021: one shared Zaptec state read per charger (3 minutes, 1 after a failure).
         services.AddSingleton<Features.EvChargers.Services.ChargerStateCache>();
+        // One shared OSO state read per heater (2 minutes, 1 after a failure): OSO answers 429 to too many calls.
+        services.AddSingleton<Features.WaterHeaters.Services.WaterHeaterStateCache>();
         services.AddScoped<Features.ElectricityCost.Services.HourlyCostProvider>();
 
         return services;

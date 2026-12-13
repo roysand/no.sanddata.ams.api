@@ -5,6 +5,7 @@ using Domain.Common;
 using Domain.Common.Entities;
 using Features.WaterHeaters.Commands;
 using Features.WaterHeaters.Logging;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Features.WaterHeaters.Handlers;
@@ -13,6 +14,7 @@ namespace Features.WaterHeaters.Handlers;
 public class RemoveWaterHeaterCommandHandler(
     ILocationRepository<Location> locations,
     IWaterHeaterRepository<WaterHeater> heaters,
+    WaterHeaterStateCache cache,
     ILogger<RemoveWaterHeaterCommandHandler> logger)
     : ICommandHandler<RemoveWaterHeaterCommand, Result<WaterHeaterRemoved>>
 {
@@ -31,6 +33,7 @@ public class RemoveWaterHeaterCommandHandler(
 
         // GenericEfRepository.Delete saves immediately.
         heaters.Delete(heater);
+        cache.Forget(command.LocationId);
         LogMessages.WaterHeaterRemoved(logger, command.ActingUserId, command.LocationId);
 
         return Result.Success(new WaterHeaterRemoved(command.LocationId));
