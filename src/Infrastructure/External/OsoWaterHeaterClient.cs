@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Application.Common.Interfaces.External;
 using Application.WaterHeaters;
@@ -117,7 +118,7 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
                                    && !cancellationToken.IsCancellationRequested)
         {
-            OsoLogMessages.Unavailable(logger, credentials.LocationId, call);
+            OsoLogMessages.Unavailable(logger, credentials.LocationId, call, CauseOf(ex));
             return Result.Failure(WaterHeaterErrors.Unavailable);
         }
     }
@@ -151,7 +152,7 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
                                    && !ct.IsCancellationRequested)
         {
-            OsoLogMessages.Unavailable(logger, credentials.LocationId, call);
+            OsoLogMessages.Unavailable(logger, credentials.LocationId, call, CauseOf(ex));
             return Result.Failure<T>(WaterHeaterErrors.Unavailable);
         }
         catch (JsonException)
@@ -160,6 +161,18 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
             return Result.Failure<T>(WaterHeaterErrors.InvalidResponse);
         }
     }
+
+    /// <summary>
+    /// Why OSO gave no answer, for the log: "Timeout", or .NET's error names such as "NameResolutionError/HostNotFound",
+    /// "ConnectionError/ConnectionRefused" or "SecureConnectionError". Enum names only, never the exception's message.
+    /// </summary>
+    private static string CauseOf(Exception exception) => exception switch
+    {
+        HttpRequestException { InnerException: SocketException socket } http =>
+            $"{http.HttpRequestError}/{socket.SocketErrorCode}",
+        HttpRequestException http => http.HttpRequestError.ToString(),
+        _ => "Timeout"
+    };
 
     private static Error ErrorFor(HttpStatusCode status) => status switch
     {

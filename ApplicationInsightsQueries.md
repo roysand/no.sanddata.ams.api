@@ -159,6 +159,19 @@ traces
 
 Recoveries (`WaterHeaterSampleRecovered`, `EvChargerReadRecovered`) say when a failing job started working again.
 
+When OSO gives no answer at all, each failed call says why in `Cause`: `Timeout` (no answer within 10 s), or .NET's
+error name, such as `NameResolutionError/HostNotFound`, `ConnectionError/ConnectionRefused` or `SecureConnectionError`.
+
+```kql
+traces
+| where timestamp > ago(7d)
+| where customDimensions.CategoryName == "Infrastructure.External.OsoWaterHeaterClient"
+| where customDimensions.EventName == "Unavailable"
+| summarize count() by bin(timestamp, 1h), call = tostring(customDimensions.Call),
+            cause = tostring(customDimensions.Cause)
+| order by timestamp desc
+```
+
 ## 11. Were today's spot prices fetched?
 
 ENTSO-E publishes the next day's prices around 13:00 CET. If `last_stored` is more than a day old, prices are missing.
