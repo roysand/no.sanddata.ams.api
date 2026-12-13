@@ -9,6 +9,7 @@ using Features.WaterHeaters.Commands;
 using Features.WaterHeaters.Logging;
 using Features.WaterHeaters.Mappers;
 using Features.WaterHeaters.Queries;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Features.WaterHeaters.Handlers;
@@ -21,6 +22,7 @@ public class ConnectWaterHeaterCommandHandler(
     ILocationRepository<Location> locations,
     IWaterHeaterRepository<WaterHeater> heaters,
     IWaterHeaterClient client,
+    WaterHeaterStateCache cache,
     ISecretProtector protector,
     TimeProvider clock,
     ILogger<ConnectWaterHeaterCommandHandler> logger)
@@ -86,6 +88,7 @@ public class ConnectWaterHeaterCommandHandler(
         }
 
         await heaters.SaveChangesAsync(ct);
+        cache.Forget(command.LocationId);
         LogMessages.WaterHeaterConnected(logger, command.ActingUserId, command.LocationId, existing is not null);
 
         return Result.Success(WaterHeaterMapper.ToSettings(heater));

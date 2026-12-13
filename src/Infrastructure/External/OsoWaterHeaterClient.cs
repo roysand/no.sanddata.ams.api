@@ -20,8 +20,10 @@ namespace Infrastructure.External;
 /// - <c>temperatureOne</c> is 0 for a sensor the heater does not have, and becomes null.
 /// The device id is in every URL path and the key in a header: this class never logs the URL, the exception or its
 /// message, and its HttpClient is registered without the factory's request loggers (research R3).
+/// After a 429 the reads wait (<see cref="OsoRateLimitPause"/>) and come back as unavailable without calling OSO.
 /// </summary>
-public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterClient> logger) : IWaterHeaterClient
+public class OsoWaterHeaterClient(
+    HttpClient httpClient, OsoRateLimitPause rateLimit, ILogger<OsoWaterHeaterClient> logger) : IWaterHeaterClient
 {
     private const string KeyHeader = "Ocp-Apim-Subscription-Key";
 
@@ -87,7 +89,8 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
     /// Spec 022, research R1–R3. The calls are OSO's own, from its Homey app, but undocumented: <c>POST</c> turns
     /// High Demand on and <c>DELETE</c> turns it off, on <c>1/Device/{id}/HighDemand/</c> with the trailing slash and
     /// no body. Sent once: a retried <c>POST</c> could restart OSO's 24 hours. A 404 here means OSO no longer offers
-    /// the call, not a wrong device, since the device was readable.
+    /// the call, not a wrong device, since the device was readable. It is one call that someone asked for, so it is
+    /// sent even while the reads wait after a 429.
     /// </remarks>
     public async Task<Result> SetHighDemandAsync(
         WaterHeaterCredentials credentials, bool on, CancellationToken cancellationToken)
@@ -110,7 +113,7 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
                 return Result.Success();
             }
 
-            OsoLogMessages.RequestFailed(logger, credentials.LocationId, call, (int)response.StatusCode);
+            LogFailure(credentials, call, response);
             return Result.Failure(response.StatusCode == HttpStatusCode.NotFound
                 ? WaterHeaterErrors.HighDemandNotOffered
                 : ErrorFor(response.StatusCode));
@@ -126,6 +129,11 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
     private async Task<Result<T>> GetAsync<T>(WaterHeaterCredentials credentials, string call, CancellationToken ct)
         where T : class
     {
+        if (rateLimit.IsPaused(credentials.SubscriptionKey))
+        {
+            return Result.Failure<T>(WaterHeaterErrors.Unavailable);
+        }
+
         using var request = new HttpRequestMessage(
             HttpMethod.Get, $"1/Device/{Uri.EscapeDataString(credentials.DeviceId)}/{call}");
         request.Headers.Add(KeyHeader, credentials.SubscriptionKey);
@@ -135,7 +143,7 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
             using HttpResponseMessage response = await httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
-                OsoLogMessages.RequestFailed(logger, credentials.LocationId, call, (int)response.StatusCode);
+                LogFailure(credentials, call, response);
                 return Result.Failure<T>(ErrorFor(response.StatusCode));
             }
 
@@ -160,6 +168,20 @@ public class OsoWaterHeaterClient(HttpClient httpClient, ILogger<OsoWaterHeaterC
             OsoLogMessages.InvalidResponse(logger, credentials.LocationId, call);
             return Result.Failure<T>(WaterHeaterErrors.InvalidResponse);
         }
+    }
+
+    /// <summary>Logs a refused or failed call; a 429 also starts the pause.</summary>
+    private void LogFailure(WaterHeaterCredentials credentials, string call, HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.TooManyRequests)
+        {
+            OsoLogMessages.RequestFailed(logger, credentials.LocationId, call, (int)response.StatusCode);
+            return;
+        }
+
+        TimeSpan pause = rateLimit.Start(credentials.SubscriptionKey, response.Headers.RetryAfter);
+        OsoLogMessages.RateLimited(
+            logger, credentials.LocationId, call, pause, askedByOso: response.Headers.RetryAfter is not null);
     }
 
     /// <summary>

@@ -11,8 +11,9 @@ public class OsoWaterHeaterClientTests
     private static readonly WaterHeaterCredentials Credentials =
         new(Guid.Parse("22222222-2222-2222-2222-222222222222"), OsoSamples.DeviceId, OsoSamples.Key);
 
-    private static OsoWaterHeaterClient Client(OsoStubHandler handler, TimeSpan? timeout = null) =>
-        new(handler.CreateClient(timeout), NullLogger<OsoWaterHeaterClient>.Instance);
+    private static OsoWaterHeaterClient Client(
+        OsoStubHandler handler, TimeSpan? timeout = null, TimeProvider? time = null) =>
+        new(handler.CreateClient(timeout), new OsoRateLimitPause(time ?? TimeProvider.System), NullLogger<OsoWaterHeaterClient>.Instance);
 
     [Fact]
     public async Task GetStateAsync_MapsTheRealAnswers()
@@ -202,6 +203,45 @@ public class OsoWaterHeaterClientTests
         Assert.DoesNotContain(OsoSamples.DeviceId, result.Error.Description);
         Assert.DoesNotContain(OsoSamples.Key, Credentials.ToString());
         Assert.DoesNotContain(OsoSamples.DeviceId, Credentials.ToString());
+    }
+
+    // Too many requests (429)
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("0", 30)]
+    [InlineData("90", 90)]
+    [InlineData("Sun, 13 Dec 2026 21:05:00 GMT", 300)]
+    [InlineData("86400", 3600)]
+    public async Task TooManyRequests_StopsTheReadsForAsLongAsOsoAsks(string? retryAfter, int seconds)
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 13, 21, 0, 0, TimeSpan.Zero));
+        OsoStubHandler handler = new OsoStubHandler { RetryAfter = retryAfter }
+            .Answer("ActualLoad", HttpStatusCode.TooManyRequests);
+        OsoWaterHeaterClient client = Client(handler, time: time);
+        Assert.Equal("WaterHeater.Unavailable", (await client.GetSampleAsync(Credentials, default)).Error.Code);
+        int before = handler.Requests.Count;
+        handler.Answer("ActualLoad", HttpStatusCode.OK, OsoSamples.ActualLoad);
+
+        time.Advance(TimeSpan.FromSeconds(seconds - 1));
+        Assert.Equal("WaterHeater.Unavailable", (await client.GetStateAsync(Credentials, default)).Error.Code);
+        Assert.Equal(before, handler.Requests.Count);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.True((await client.GetSampleAsync(Credentials, default)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_DoesNotStopAnotherKeyOrTheHighDemandSwitch()
+    {
+        OsoStubHandler handler = new OsoStubHandler().Answer("ActualLoad", HttpStatusCode.TooManyRequests);
+        OsoWaterHeaterClient client = Client(handler);
+        await client.GetSampleAsync(Credentials, default);
+        handler.Answer("ActualLoad", HttpStatusCode.OK, OsoSamples.ActualLoad);
+
+        Assert.True((await client.GetSampleAsync(Credentials with { SubscriptionKey = "another" }, default)).IsSuccess);
+        Assert.True((await client.SetHighDemandAsync(Credentials, on: true, default)).IsSuccess);
+        Assert.True((await client.GetSampleAsync(Credentials, default)).IsFailure);
     }
 
     // High Demand (spec 022, research R1–R3)

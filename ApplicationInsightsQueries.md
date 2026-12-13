@@ -172,6 +172,19 @@ traces
 | order by timestamp desc
 ```
 
+When OSO gets too many calls it answers 429 (`RateLimited`), and the reads for that key wait. `PauseSeconds` is how
+long, and `AskedByOso` whether OSO gave the time itself; if not, it is our 30 seconds.
+
+```kql
+traces
+| where timestamp > ago(7d)
+| where customDimensions.CategoryName == "Infrastructure.External.OsoWaterHeaterClient"
+| where customDimensions.EventName == "RateLimited"
+| summarize count() by bin(timestamp, 1h), call = tostring(customDimensions.Call),
+            pause = tostring(customDimensions.PauseSeconds), asked = tostring(customDimensions.AskedByOso)
+| order by timestamp desc
+```
+
 ## 11. Were today's spot prices fetched?
 
 ENTSO-E publishes the next day's prices around 13:00 CET. If `last_stored` is more than a day old, prices are missing.

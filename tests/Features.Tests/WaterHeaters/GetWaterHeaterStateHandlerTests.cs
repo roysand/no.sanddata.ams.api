@@ -34,7 +34,7 @@ public class GetWaterHeaterStateHandlerTests
     }
 
     private Task<Result<WaterHeaterStateResponse>> Get(bool isAdmin = false, Guid? userId = null) =>
-        new GetWaterHeaterStateQueryHandler(_locations, _heaters, _client, _protector, new FixedTimeProvider(Now),
+        new GetWaterHeaterStateQueryHandler(_locations, _heaters, StateCache(_client), _protector, new FixedTimeProvider(Now),
                 NullLogger<GetWaterHeaterStateQueryHandler>.Instance)
             .Handle(new GetWaterHeaterStateQuery(userId ?? UserId, isAdmin, LocationId), default);
 

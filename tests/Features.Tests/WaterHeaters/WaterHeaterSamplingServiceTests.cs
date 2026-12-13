@@ -4,7 +4,6 @@ using Application.Common.Interfaces.Security;
 using Application.WaterHeaters;
 using Domain.Common;
 using Domain.Common.Entities;
-using Features.Tests.NorgesPris;
 using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,15 +33,20 @@ public class WaterHeaterSamplingServiceTests
         _heaters.GetForActiveLocationsAsync(Arg.Any<CancellationToken>()).Returns([_first, _second]);
     }
 
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 11, 20, 10, 0, 5, 789, TimeSpan.Zero));
+    private WaterHeaterStateCache? _cache;
+    private WaterHeaterStateCache Cache => _cache ??= WaterHeaterTestData.StateCache(_client, _time);
+
     private Task SampleOnce()
     {
         ServiceProvider services = new ServiceCollection()
             .AddSingleton(_heaters).AddSingleton(_samples).AddSingleton(_client).AddSingleton(_protector)
+            .AddSingleton(Cache)
             .BuildServiceProvider();
         var service = new WaterHeaterSamplingService(
             Substitute.For<IServiceScopeFactory>(),
             new ConfigurationBuilder().Build(),
-            new FixedTimeProvider("2026-11-20T10:00:05.789Z"),
+            _time,
             NullLogger<WaterHeaterSamplingService>.Instance);
         return service.SampleOnceAsync(services, default);
     }
@@ -66,6 +70,28 @@ public class WaterHeaterSamplingServiceTests
         });
         Assert.Equal([_first.LocationId, _second.LocationId], _inserted.Select(s => s.LocationId));
         await _samples.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AStateReadWithinTheLastMinute_IsUsedInsteadOfCallingOso()
+    {
+        _client.GetStateAsync(Arg.Any<WaterHeaterCredentials>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(WaterHeaterTestData.Reading() with { PowerKw = 2.1m, AvailableLitres40 = 200 }));
+        await Cache.GetAsync(new WaterHeaterCredentials(_first.LocationId, "aaaa", OsoSamples.Key), default);
+
+        await SampleOnce();
+
+        WaterHeaterPowerSample first = _inserted.Single(s => s.LocationId == _first.LocationId);
+        Assert.Equal(2.1m, first.PowerKw);
+        Assert.Equal(200, first.AvailableLitres40);
+        await _client.Received(1).GetSampleAsync(Arg.Any<WaterHeaterCredentials>(), Arg.Any<CancellationToken>());
+        await _client.Received(1).GetSampleAsync(
+            Arg.Is<WaterHeaterCredentials>(c => c.LocationId == _second.LocationId), Arg.Any<CancellationToken>());
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await SampleOnce();
+        await _client.Received(1).GetSampleAsync(
+            Arg.Is<WaterHeaterCredentials>(c => c.LocationId == _first.LocationId), Arg.Any<CancellationToken>());
     }
 
     [Fact]

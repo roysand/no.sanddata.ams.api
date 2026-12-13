@@ -1,3 +1,4 @@
+using Application.Common.Interfaces.External;
 using Application.Common.Interfaces.Repositories;
 using Application.WaterHeaters;
 using Domain.Common;
@@ -25,7 +26,8 @@ public class WaterHeaterAdminHandlerTests
         new GetWaterHeaterSettingsQueryHandler(_locations, _heaters).Handle(new GetWaterHeaterSettingsQuery(LocationId), default);
 
     private Task<Result<WaterHeaterRemoved>> Remove() =>
-        new RemoveWaterHeaterCommandHandler(_locations, _heaters, NullLogger<RemoveWaterHeaterCommandHandler>.Instance)
+        new RemoveWaterHeaterCommandHandler(_locations, _heaters,
+                WaterHeaterTestData.StateCache(Substitute.For<IWaterHeaterClient>()), NullLogger<RemoveWaterHeaterCommandHandler>.Instance)
             .Handle(new RemoveWaterHeaterCommand(UserId, LocationId), default);
 
     [Fact]

@@ -1,4 +1,3 @@
-using Application.Common.Interfaces.External;
 using Application.Common.Interfaces.Repositories;
 using Application.Common.Interfaces.Security;
 using Application.CQRS;
@@ -8,19 +7,21 @@ using Domain.Common.Entities;
 using Features.WaterHeaters.Logging;
 using Features.WaterHeaters.Mappers;
 using Features.WaterHeaters.Queries;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Features.WaterHeaters.Handlers;
 
 /// <summary>
-/// Reads the heater's state from OSO at the time of the request. Owners and viewers of an active location may read
-/// it, and so may an Admin who is not linked to it (spec 011 US2, research R7); everyone else gets the same 404.
+/// The heater's state from OSO, at most 2 minutes old through <see cref="WaterHeaterStateCache"/>. Owners and viewers
+/// of an active location may read it, and so may an Admin who is not linked to it (spec 011 US2, research R7); everyone
+/// else gets the same 404.
 /// Reads only: nothing is stored.
 /// </summary>
 public class GetWaterHeaterStateQueryHandler(
     ILocationRepository<Location> locations,
     IWaterHeaterRepository<WaterHeater> heaters,
-    IWaterHeaterClient client,
+    WaterHeaterStateCache cache,
     ISecretProtector protector,
     TimeProvider timeProvider,
     ILogger<GetWaterHeaterStateQueryHandler> logger)
@@ -51,7 +52,7 @@ public class GetWaterHeaterStateQueryHandler(
             return Failed(query.LocationId, key.Error);
         }
 
-        Result<WaterHeaterReading> reading = await client.GetStateAsync(
+        Result<WaterHeaterReading> reading = await cache.GetAsync(
             new WaterHeaterCredentials(heater.LocationId, heater.DeviceId, key.Value), ct);
         if (reading.IsFailure)
         {

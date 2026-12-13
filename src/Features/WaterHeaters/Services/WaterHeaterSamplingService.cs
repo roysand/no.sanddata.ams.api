@@ -18,6 +18,8 @@ namespace Features.WaterHeaters.Services;
 /// the heater's use. A failed sample stores nothing (a gap, never 0 kW), never stops the other heaters or the host,
 /// and is logged at a limited rate. Litres that can't be read never cost the power sample: it is stored without them,
 /// and that is logged at the same limited rate, apart from the power failures.
+/// A state someone asked for within the last minute is used instead of new OSO calls. The interval must stay under the
+/// 2 minutes the energy calculation holds a sample (spec 012), so it does not follow the state cache's 2 minutes.
 /// </summary>
 public class WaterHeaterSamplingService(
     IServiceScopeFactory scopeFactory,
@@ -25,6 +27,7 @@ public class WaterHeaterSamplingService(
     TimeProvider timeProvider,
     ILogger<WaterHeaterSamplingService> logger) : BackgroundService
 {
+    private static readonly TimeSpan ReuseStateFor = TimeSpan.FromMinutes(1);
     private static readonly Error Unexpected = Error.Problem("WaterHeater.Unexpected", "Unexpected sampling failure");
 
     private readonly SampleFailureTracker _tracker = new();
@@ -60,6 +63,7 @@ public class WaterHeaterSamplingService(
             services.GetRequiredService<IWaterHeaterPowerSampleRepository<WaterHeaterPowerSample>>();
         IWaterHeaterClient client = services.GetRequiredService<IWaterHeaterClient>();
         ISecretProtector protector = services.GetRequiredService<ISecretProtector>();
+        WaterHeaterStateCache cache = services.GetRequiredService<WaterHeaterStateCache>();
 
         int inserted = 0;
         foreach (WaterHeater heater in await heaters.GetForActiveLocationsAsync(ct))
@@ -67,7 +71,9 @@ public class WaterHeaterSamplingService(
             Result<WaterHeaterSample> sample;
             try
             {
-                sample = await ReadSampleAsync(heater, client, protector, ct);
+                sample = cache.Recent(heater.LocationId, ReuseStateFor) is { } reading
+                    ? Result.Success(ToSample(reading))
+                    : await ReadSampleAsync(heater, client, protector, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -98,6 +104,12 @@ public class WaterHeaterSamplingService(
             await samples.SaveChangesAsync(ct);
         }
     }
+
+    /// <summary>The same figures as <see cref="IWaterHeaterClient.GetSampleAsync"/> reads.</summary>
+    private static WaterHeaterSample ToSample(WaterHeaterReading reading) =>
+        reading.AvailableLitres40 is >= 0 and int litres
+            ? new WaterHeaterSample(reading.PowerKw, litres, null)
+            : new WaterHeaterSample(reading.PowerKw, null, WaterHeaterErrors.InvalidResponse);
 
     private static async Task<Result<WaterHeaterSample>> ReadSampleAsync(
         WaterHeater heater, IWaterHeaterClient client, ISecretProtector protector, CancellationToken ct)

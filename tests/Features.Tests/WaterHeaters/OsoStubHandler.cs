@@ -20,6 +20,7 @@ internal sealed class OsoStubHandler : HttpMessageHandler
 
     public List<(string Path, string? Key, HttpMethod Method, long? ContentLength)> Requests { get; } = [];
     public Exception? Throw { get; set; }
+    public string? RetryAfter { get; set; }
     public TimeSpan Delay { get; set; } = TimeSpan.Zero;
 
     public OsoStubHandler Answer(string call, HttpStatusCode status, string body = "{}")
@@ -57,6 +58,15 @@ internal sealed class OsoStubHandler : HttpMessageHandler
 
         string call = request.RequestUri!.Segments[^1];
         (HttpStatusCode status, string body) = _answers[call];
-        return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        var response = new HttpResponseMessage(status)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
+        if (RetryAfter is not null)
+        {
+            response.Headers.Add("Retry-After", RetryAfter);
+        }
+
+        return response;
     }
 }

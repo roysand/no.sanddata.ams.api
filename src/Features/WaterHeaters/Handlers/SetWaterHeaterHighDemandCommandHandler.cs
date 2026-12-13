@@ -8,6 +8,7 @@ using Domain.Common.Entities;
 using Features.WaterHeaters.Commands;
 using Features.WaterHeaters.Logging;
 using Features.WaterHeaters.Mappers;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Features.WaterHeaters.Handlers;
@@ -22,6 +23,7 @@ public class SetWaterHeaterHighDemandCommandHandler(
     ILocationRepository<Location> locations,
     IWaterHeaterRepository<WaterHeater> heaters,
     IWaterHeaterClient client,
+    WaterHeaterStateCache cache,
     ISecretProtector protector,
     TimeProvider timeProvider,
     ILogger<SetWaterHeaterHighDemandCommandHandler> logger)
@@ -50,12 +52,14 @@ public class SetWaterHeaterHighDemandCommandHandler(
 
         var credentials = new WaterHeaterCredentials(heater.LocationId, heater.DeviceId, key.Value);
         Result switched = await client.SetHighDemandAsync(credentials, command.On, ct);
+        // Also after a failure: whether the heater switched is then unknown.
+        cache.Forget(command.LocationId);
         if (switched.IsFailure)
         {
             return Failed(command, switched.Error);
         }
 
-        Result<WaterHeaterReading> reading = await client.GetStateAsync(credentials, ct);
+        Result<WaterHeaterReading> reading = await cache.GetAsync(credentials, ct);
         LogMessages.WaterHeaterHighDemandSwitched(
             logger, command.ActingUserId, command.LocationId, command.On, reading.IsSuccess);
 

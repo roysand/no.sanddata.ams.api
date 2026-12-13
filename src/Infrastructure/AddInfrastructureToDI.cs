@@ -66,6 +66,7 @@ public static class AddInfrastructureToDI
 
         // Water heater (spec 011): the key protector and the read-only OSO client
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
+        services.AddSingleton<OsoRateLimitPause>();
         // RemoveAllLoggers: the factory's request loggers write the URL path, which holds the device id (research R3).
         services.AddHttpClient<IWaterHeaterClient, OsoWaterHeaterClient>(client =>
         {
