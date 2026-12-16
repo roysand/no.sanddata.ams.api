@@ -33,14 +33,15 @@ Before migrating, note which accounts own a location. After migrating:
 1. Sign in as the new account → 200 with `mustChangePassword: true`.
 2. `GET /api/locations` with that token → 403 `Auth.PasswordChangeRequired`. `GET /api/auth/me` → 200.
 3. `PUT /api/users/{own id}/password` with the Admin's password as `currentPassword` and the same value as
-   `newPassword` → 400. With a new password → 200.
+   `newPassword` → 400. With a new password → 204.
 4. `GET /api/locations` with the **same** token → 200.
 
 ## 4. Admin reset ends sessions (US3, FR-021)
 
 1. Sign in as a PowerUser and keep both tokens.
 2. As Admin, `PUT /api/users/{id}/password` with a new password.
-3. The old access token on `GET /api/auth/me` → 401. The old refresh token on `POST /api/auth/refresh` → 404.
+3. The old access token on `GET /api/auth/me` → 401. The old refresh token on `POST /api/auth/refresh` → 400
+   ("Invalid or expired refresh token", as for any revoked token).
 4. As Admin, `PUT /api/users/{another admin}/password` → 403 `User.AdminPasswordReset`.
 
 ## 5. PowerUser sets up a location (US2)

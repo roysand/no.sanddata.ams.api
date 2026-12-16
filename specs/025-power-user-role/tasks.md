@@ -47,7 +47,7 @@ dependency).
     `IsActive = true`, and the same `SeededAt`.
 - [X] T006 [P] In `tests/Features.Tests/Http/EndpointHost.cs`, add `HostCaller.PowerUser`. Its claims are the roles
   `User` and `PowerUser`, and a fixed user id, like `User`.
-- [ ] T007 *(migration written; local apply and the 0-row owner check wait for a running database)* Add the migration:
+- [X] T007 Add the migration:
 
   ```bash
   dotnet ef migrations add AddPowerUserRole \
@@ -415,7 +415,8 @@ once (research R4–R6; contracts §1).
   Written to `specs/_backlog/power-user-role.md` in the frontend repo (Roy, 2026-12-16).
 - [X] T052 Run `dotnet build` (no new warnings), `dotnet test` and `dotnet format --verify-no-changes`. Compare the
   test count with T001.
-- [ ] T053 Go through quickstart.md §1–6 locally with the API running.
+- [X] T053 Go through quickstart.md §1–6 locally with the API running. *(2026-12-16, temporary test accounts,
+  removed afterwards; §5.6 water heater skipped: needs a real OSO key and would switch the heater.)*
 - [ ] T054 After deploy, run quickstart.md §8 in production (Roy).
 
 ---

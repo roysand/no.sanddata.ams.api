@@ -27,7 +27,7 @@ The response gains `mustChangePassword`:
 ### `POST /api/auth/refresh` (changed)
 
 - The response gains `mustChangePassword`.
-- A refresh token revoked by an Admin reset → 404 `Auth.InvalidRefreshToken`, as for any revoked token.
+- A refresh token revoked by an Admin reset → 400 `Auth.InvalidRefreshToken`, as for any revoked token.
 
 ### While a password change is required (new behaviour, research R5)
 
@@ -48,7 +48,7 @@ The request is unchanged: `{ "currentPassword": "…", "newPassword": "…" }`.
 | Caller | Target | Result |
 |---|---|---|
 | anyone | self | Needs `currentPassword`. Clears `mustChangePassword`. The new password must differ from the current one (400). |
-| A | U or P | No `currentPassword` needed. Sets `mustChangePassword`, ends the target's sessions (R4). **200** |
+| A | U or P | No `currentPassword` needed. Sets `mustChangePassword`, ends the target's sessions (R4). **204** |
 | A | another A | **403** `User.AdminPasswordReset` |
 | U, P | someone else | **404** `User.NotFound` (unchanged) |
 

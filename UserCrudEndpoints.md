@@ -224,7 +224,7 @@ GET /api/users?pageNumber=1&pageSize=10&isActive=true&search=john
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 **Validation Rules:**
 - Current password: Required
