@@ -7,7 +7,8 @@ public record CreateUserCommand(
     string FirstName,
     string LastName,
     string Email,
-    string Password
+    string Password,
+    string? Role = null
 ) : ICommand<Result<CreateUserResponse>>;
 
 public record CreateUserResponse(

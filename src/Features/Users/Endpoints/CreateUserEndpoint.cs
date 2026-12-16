@@ -24,8 +24,11 @@ public class CreateUserEndpoint : Endpoint<CreateUserRequest, CreateUserResponse
         Summary(s =>
         {
             s.Summary = "Create a new user";
-            s.Description = "Register a new user in the system. The user will be created with IsActive set to true.";
-            s.ExampleRequest = new CreateUserRequest("John", "Doe", "john.doe@example.com", "SecurePass123!");
+            s.Description = "Register a new user in the system. The user will be created with IsActive set to true. " +
+                            "Role is User (default) or PowerUser (spec 025). The user must change the password " +
+                            "at first sign-in.";
+            s.ExampleRequest = new CreateUserRequest(
+                "John", "Doe", "john.doe@example.com", "SecurePass123!", RoleNames.PowerUser);
             s.Response(201, "User created successfully");
             s.Response(401, "Not signed in");
             s.Response(403, "Administrator role required");
@@ -62,5 +65,6 @@ public record CreateUserRequest(
     string FirstName,
     string LastName,
     string Email,
-    string Password
+    string Password,
+    string? Role = null
 );

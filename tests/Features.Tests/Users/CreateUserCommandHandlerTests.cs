@@ -47,4 +47,35 @@ public class CreateUserCommandHandlerTests
         Assert.Equal("User.EmailExists", result.Error.Code);
         Assert.Equal(rows, _fx.UserRoles.Count);
     }
+
+    [Fact]
+    public async Task Handle_PowerUserRole_GetsUserAndPowerUser()
+    {
+        Guid? createdId = null;
+        _fx.UserRepository.Insert(Arg.Do<Domain.Common.Entities.User>(u => createdId = u.Id));
+
+        Result<CreateUserResponse> result = await _handler.Handle(
+            new CreateUserCommand("New", "Person", "new@example.com", "Passw0rd!x", RoleNames.PowerUser),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([RoleNames.User, RoleNames.PowerUser], result.Value.Roles);
+        Assert.Contains(_fx.UserRoles, ur => ur.UserId == createdId && ur.RoleId == _fx.PowerUserRole.Id);
+        Assert.Contains(_fx.UserRoles, ur => ur.UserId == createdId && ur.RoleId == _fx.UserRole.Id);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(RoleNames.PowerUser)]
+    public async Task Handle_EveryNewAccount_MustChangePassword(string? role)
+    {
+        Domain.Common.Entities.User? created = null;
+        _fx.UserRepository.Insert(Arg.Do<Domain.Common.Entities.User>(u => created = u));
+
+        await _handler.Handle(
+            new CreateUserCommand("New", "Person", "new@example.com", "Passw0rd!x", role), CancellationToken.None);
+
+        Assert.NotNull(created);
+        Assert.True(created.MustChangePassword);
+    }
 }

@@ -22,6 +22,9 @@ public static class RequestPipelineExtensions
         app.UseExceptionHandling();
         app.UseAuthorization();
 
+        // Spec 025: a user whose password an Admin set may do nothing else until they change it.
+        app.UseMiddleware<PasswordChangeGateMiddleware>();
+
         return app;
     }
 }

@@ -9,5 +9,6 @@ public record RefreshTokenResponse(
     string AccessToken,
     string RefreshToken,
     DateTime AccessTokenExpiry,
-    DateTime RefreshTokenExpiry
+    DateTime RefreshTokenExpiry,
+    bool MustChangePassword
 );

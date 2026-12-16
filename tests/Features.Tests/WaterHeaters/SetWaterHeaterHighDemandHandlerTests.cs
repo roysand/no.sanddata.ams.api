@@ -41,9 +41,9 @@ public class SetWaterHeaterHighDemandHandlerTests
 
     private Task<Result<WaterHeaterHighDemandResponse>> Switch(bool on) =>
         new SetWaterHeaterHighDemandCommandHandler(
-                _locations, _heaters, _client, _cache, _protector, new FixedTimeProvider(Now),
+                _locations, Substitute.For<IUserLocationRepository<UserLocation>>(), _heaters, _client, _cache, _protector, new FixedTimeProvider(Now),
                 NullLogger<SetWaterHeaterHighDemandCommandHandler>.Instance)
-            .Handle(new SetWaterHeaterHighDemandCommand(UserId, LocationId, on), default);
+            .Handle(new SetWaterHeaterHighDemandCommand(UserId, true, LocationId, on), default);
 
     [Fact]
     public async Task On_SwitchesOnceThenReadsTheStateBack()

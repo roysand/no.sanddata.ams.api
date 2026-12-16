@@ -16,6 +16,10 @@ public class UserLocationEfRepository : GenericEfRepository<UserLocation>, IUser
             ul => ul.UserId == userId && ul.LocationId == locationId && ul.Role == LocationRole.Owner,
             cancellationToken);
 
+    public async Task<bool> OwnsAnyLocationAsync(Guid userId, CancellationToken cancellationToken) =>
+        await _context.UserLocation.AnyAsync(
+            ul => ul.UserId == userId && ul.Role == LocationRole.Owner, cancellationToken);
+
     public async Task<int> CountOwnersAsync(Guid locationId, CancellationToken cancellationToken) =>
         await _context.UserLocation.CountAsync(
             ul => ul.LocationId == locationId && ul.Role == LocationRole.Owner, cancellationToken);

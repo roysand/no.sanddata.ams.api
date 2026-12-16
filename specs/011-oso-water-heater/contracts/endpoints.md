@@ -3,6 +3,10 @@
 All endpoints use JWT Bearer (`Authorization: Bearer <token>`). Tag in Scalar: `WaterHeater`. JSON is camelCase. All
 times are UTC (`…Z`). Error bodies are FastEndpoints' standard error response with the error code below.
 
+> **Since spec 025:** each Admin route below under `/api/admin/locations/{locationId}/water-heater…` also exists as an
+> owner route, `/api/locations/{locationId}/water-heater…`, for a PowerUser who owns the location (or an Admin). Same
+> handler and body; a viewer of the location gets 403 `WaterHeater.Forbidden`, anyone else 404.
+
 ## Admin: connect or replace a heater
 
 `PUT /api/admin/locations/{locationId}/water-heater` (Admin)

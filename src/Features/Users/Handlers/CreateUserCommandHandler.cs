@@ -62,7 +62,7 @@ public class CreateUserCommandHandler : ICommandHandler<CreateUserCommand, Resul
             isActive: true
         );
 
-        // New users are ordinary users; promoting one to Admin is a separate, explicit admin action.
+        // Every account holds User; PowerUser is added on top when asked (spec 025). Admin is a separate action.
         Role? userRole = (await _roleRepository.FindAsync(r => r.Name == RoleNames.User, cancellationToken))
             .FirstOrDefault();
         if (userRole is null)
@@ -71,8 +71,28 @@ public class CreateUserCommandHandler : ICommandHandler<CreateUserCommand, Resul
                 Error.Problem("Role.UserRoleMissing", "The User role does not exist; has the database migration been applied?"));
         }
 
+        Role? powerUserRole = null;
+        if (command.Role == RoleNames.PowerUser)
+        {
+            powerUserRole = (await _roleRepository.FindAsync(r => r.Name == RoleNames.PowerUser, cancellationToken))
+                .FirstOrDefault();
+            if (powerUserRole is null)
+            {
+                return Result.Failure<CreateUserResponse>(Error.Problem(
+                    "Role.PowerUserRoleMissing",
+                    "The PowerUser role does not exist; has the database migration been applied?"));
+            }
+        }
+
+        // The Admin chose this password, so the user picks their own at first sign-in (spec 025).
+        user.MarkCreatedByAdmin();
+
         _userRepository.Insert(user);
         _userRoleRepository.Insert(new UserRole(user.Id, userRole.Id, DateTime.UtcNow));
+        if (powerUserRole is not null)
+        {
+            _userRoleRepository.Insert(new UserRole(user.Id, powerUserRole.Id, DateTime.UtcNow));
+        }
         await _userRepository.SaveChangesAsync(cancellationToken);
 
         var response = new CreateUserResponse(
@@ -81,7 +101,7 @@ public class CreateUserCommandHandler : ICommandHandler<CreateUserCommand, Resul
             user.LastName,
             user.Email.Value,
             user.IsActive,
-            [userRole.Name],
+            powerUserRole is null ? [userRole.Name] : [userRole.Name, powerUserRole.Name],
             user.Locations.Select(l => l.Name).ToArray()
         );
 

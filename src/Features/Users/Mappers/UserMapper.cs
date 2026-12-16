@@ -1,4 +1,5 @@
 using Application.Common.Interfaces.Repositories;
+using Domain.Common;
 using Domain.Common.Entities;
 using Features.Users.Commands;
 using Features.Users.Endpoints;
@@ -10,7 +11,10 @@ public static class UserMapper
 {
     // Request → Command
     public static CreateUserCommand ToCreateCommand(CreateUserRequest request) =>
-        new CreateUserCommand(request.FirstName, request.LastName, request.Email, request.Password);
+        new CreateUserCommand(request.FirstName, request.LastName, request.Email, request.Password,
+            string.Equals(request.Role?.Trim(), RoleNames.PowerUser, StringComparison.OrdinalIgnoreCase)
+                ? RoleNames.PowerUser
+                : null);
 
     public static UpdateUserCommand ToUpdateCommand(Guid id, UpdateUserRequest request, Caller caller) =>
         new UpdateUserCommand(id, request.FirstName, request.LastName, request.Email, request.IsActive, caller);

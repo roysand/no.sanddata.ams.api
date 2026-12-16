@@ -52,6 +52,26 @@ internal static class LogMessages
     /// <summary>Reason code of <see cref="UnhandledException"/>; documented in DevelopmentGuide.md.</summary>
     public const string UnhandledExceptionReasonCode = "UnhandledException";
 
+    // Sessions and the password-change gate (spec 025): Auth event ids, logged from Infrastructure.
+    private static readonly Action<ILogger, Guid, string, string, Exception?> _passwordChangeRequiredRefused =
+        LoggerMessage.Define<Guid, string, string>(
+            LogLevel.Information,
+            new EventId(1104, nameof(PasswordChangeRequiredRefused)),
+            "Request by {UserId} refused until the password is changed: {Method} {RouteTemplate}");
+
+    private static readonly Action<ILogger, Guid, string, Exception?> _sessionRevoked =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Information,
+            new EventId(1105, nameof(SessionRevoked)),
+            "Access token of {UserId} refused: {ReasonCode}");
+
+    /// <summary><paramref name="routeTemplate"/> is the endpoint's template, never the path: no ids, no query.</summary>
+    public static void PasswordChangeRequiredRefused(ILogger logger, Guid userId, string method, string routeTemplate)
+        => _passwordChangeRequiredRefused(logger, userId, method, routeTemplate, null);
+
+    public static void SessionRevoked(ILogger logger, Guid userId, string reasonCode)
+        => _sessionRevoked(logger, userId, reasonCode, null);
+
     public static void MigrationsStarting(ILogger logger) => _migrationsStarting(logger, null);
 
     public static void MigrationsCompleted(ILogger logger) => _migrationsCompleted(logger, null);

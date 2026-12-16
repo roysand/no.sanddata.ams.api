@@ -13,15 +13,27 @@ public class ChangePasswordCommandHandler : ICommandHandler<ChangePasswordComman
 {
     private readonly IUserRepository<User> _userRepository;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IRoleRepository<Role> _roles;
+    private readonly IUserRoleRepository<UserRole> _userRoles;
+    private readonly IRefreshTokenRepository _refreshTokens;
+    private readonly TimeProvider _time;
     private readonly ILogger<ChangePasswordCommandHandler> _logger;
 
     public ChangePasswordCommandHandler(
         IUserRepository<User> userRepository,
         IPasswordHasher passwordHasher,
+        IRoleRepository<Role> roles,
+        IUserRoleRepository<UserRole> userRoles,
+        IRefreshTokenRepository refreshTokens,
+        TimeProvider time,
         ILogger<ChangePasswordCommandHandler> logger)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
+        _roles = roles;
+        _userRoles = userRoles;
+        _refreshTokens = refreshTokens;
+        _time = time;
         _logger = logger;
     }
 
@@ -65,11 +77,38 @@ public class ChangePasswordCommandHandler : ICommandHandler<ChangePasswordComman
             }
         }
 
+        bool resetByAdmin = command.Caller.Id != command.Id;
+
+        // Spec 025: an Admin's password is changed only by that Admin.
+        if (resetByAdmin && await RoleCheck.HoldsAnyAsync(
+                user.Id, _roles, _userRoles, cancellationToken, RoleNames.Admin))
+        {
+            LogMessages.RoleChangeRefused(_logger, user.Id, command.Caller.Id, "AdminPasswordReset");
+            return Result.Failure<ChangePasswordResponse>(Error.Failure(
+                "User.AdminPasswordReset", "An Admin's password can only be changed by that Admin"));
+        }
+
         // Hash the new password using BCrypt
         user.PasswordHash = _passwordHasher.HashPassword(command.NewPassword);
 
+        if (resetByAdmin)
+        {
+            // Spec 025: the user must choose a new password at once, and every session they had ends now.
+            user.RequirePasswordChange(_time.GetUtcNow().UtcDateTime);
+            await _refreshTokens.RevokeAllUserTokensAsync(user.Id, cancellationToken);
+        }
+        else
+        {
+            user.PasswordChangedByUser();
+        }
+
         _userRepository.Update(user);
         await _userRepository.SaveChangesAsync(cancellationToken);
+
+        if (resetByAdmin)
+        {
+            LogMessages.PasswordResetByAdmin(_logger, user.Id, command.Caller.Id);
+        }
 
         return Result.Success(new ChangePasswordResponse(true));
     }

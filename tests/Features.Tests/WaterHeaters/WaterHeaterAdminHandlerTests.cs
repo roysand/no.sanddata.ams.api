@@ -23,12 +23,13 @@ public class WaterHeaterAdminHandlerTests
         _locations.GetByIdAsync(LocationId, Arg.Any<CancellationToken>()).Returns(Location());
 
     private Task<Result<WaterHeaterSettingsResponse>> GetSettings() =>
-        new GetWaterHeaterSettingsQueryHandler(_locations, _heaters).Handle(new GetWaterHeaterSettingsQuery(LocationId), default);
+        new GetWaterHeaterSettingsQueryHandler(_locations, Substitute.For<IUserLocationRepository<UserLocation>>(), _heaters)
+            .Handle(new GetWaterHeaterSettingsQuery(LocationId, UserId, true), default);
 
     private Task<Result<WaterHeaterRemoved>> Remove() =>
-        new RemoveWaterHeaterCommandHandler(_locations, _heaters,
+        new RemoveWaterHeaterCommandHandler(_locations, Substitute.For<IUserLocationRepository<UserLocation>>(), _heaters,
                 WaterHeaterTestData.StateCache(Substitute.For<IWaterHeaterClient>()), NullLogger<RemoveWaterHeaterCommandHandler>.Instance)
-            .Handle(new RemoveWaterHeaterCommand(UserId, LocationId), default);
+            .Handle(new RemoveWaterHeaterCommand(UserId, true, LocationId), default);
 
     [Fact]
     public async Task Settings_ShowTheHintAndNoKey()
@@ -94,9 +95,9 @@ public class WaterHeaterAdminHandlerTests
     // ---- changing only the OSO key's expiry date (spec 015) -------------------------------------------------------
 
     private Task<Result<WaterHeaterSettingsResponse>> SetExpiry(DateOnly date) =>
-        new SetWaterHeaterKeyExpiryCommandHandler(_heaters, new FixedTimeProvider("2026-11-20T10:00:00Z"),
+        new SetWaterHeaterKeyExpiryCommandHandler(_locations, Substitute.For<IUserLocationRepository<UserLocation>>(), _heaters, new FixedTimeProvider("2026-11-20T10:00:00Z"),
                 NullLogger<SetWaterHeaterKeyExpiryCommandHandler>.Instance)
-            .Handle(new SetWaterHeaterKeyExpiryCommand(UserId, LocationId, date), default);
+            .Handle(new SetWaterHeaterKeyExpiryCommand(UserId, true, LocationId, date), default);
 
     [Fact]
     public async Task Settings_IncludeTheKeysExpiryDate()

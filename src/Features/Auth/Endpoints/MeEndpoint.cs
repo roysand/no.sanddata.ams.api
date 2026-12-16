@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using FastEndpoints;
+using Infrastructure.Authentication;
 using Microsoft.AspNetCore.Http;
 
 namespace Features.Auth.Endpoints;
@@ -14,7 +15,8 @@ public class MeEndpoint : EndpointWithoutRequest<MeResponse>
         Summary(s =>
         {
             s.Summary = "Get current user";
-            s.Description = "Returns the email and roles of the authenticated user";
+            s.Description = "Returns the email and roles of the authenticated user, and whether they must change " +
+                            "their password before anything else (spec 025)";
         });
     }
 
@@ -23,9 +25,11 @@ public class MeEndpoint : EndpointWithoutRequest<MeResponse>
         string email = User.FindFirst(ClaimTypes.Email)?.Value ?? string.Empty;
         string[] roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
 
-        Response = new MeResponse(email, roles);
+        bool mustChangePassword = User.HasClaim(c => c.Type == SessionValidator.PasswordChangeRequiredClaim);
+
+        Response = new MeResponse(email, roles, mustChangePassword);
         return Task.CompletedTask;
     }
 }
 
-public record MeResponse(string Email, string[] Roles);
+public record MeResponse(string Email, string[] Roles, bool MustChangePassword);

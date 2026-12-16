@@ -22,8 +22,11 @@ public class JwtTokenService : IJwtTokenService
 
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         var claims = new List<Claim>
         {
+            // iat: an Admin password reset ends every token issued before it (spec 025, SessionValidator).
+            new(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email.Value),
             new(ClaimTypes.Name, $"{user.FirstName} {user.LastName}"),
@@ -40,7 +43,7 @@ public class JwtTokenService : IJwtTokenService
             issuer: _configuration["JwtSettings:Issuer"],
             audience: _configuration["JwtSettings:Audience"],
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(6),
+            expires: now.UtcDateTime.AddHours(6),
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

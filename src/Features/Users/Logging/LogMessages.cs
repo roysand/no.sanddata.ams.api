@@ -98,6 +98,43 @@ internal static class LogMessages
             new EventId(1019, nameof(AdminBootstrapOwnerCreated)),
             "Owner account {Email} did not exist; created it from Bootstrap:OwnerPassword");
 
+    private static readonly Action<ILogger, Guid, Guid, Exception?> _powerUserGranted =
+        LoggerMessage.Define<Guid, Guid>(
+            LogLevel.Information,
+            new EventId(1021, nameof(PowerUserGranted)),
+            "PowerUser role granted to {UserId} by {CallerId}");
+
+    private static readonly Action<ILogger, Guid, Guid, Exception?> _powerUserRevoked =
+        LoggerMessage.Define<Guid, Guid>(
+            LogLevel.Information,
+            new EventId(1022, nameof(PowerUserRevoked)),
+            "PowerUser role revoked from {UserId} by {CallerId}");
+
+    private static readonly Action<ILogger, Guid, Guid, string, Exception?> _roleChangeRefused =
+        LoggerMessage.Define<Guid, Guid, string>(
+            LogLevel.Warning,
+            new EventId(1023, nameof(RoleChangeRefused)),
+            "Role change for {UserId} by {CallerId} refused (reason: {Reason})");
+
+    private static readonly Action<ILogger, Guid, Guid, Exception?> _passwordResetByAdmin =
+        LoggerMessage.Define<Guid, Guid>(
+            LogLevel.Information,
+            new EventId(1024, nameof(PasswordResetByAdmin)),
+            "Password of {UserId} set by Admin {CallerId}; a change is required and sessions are ended");
+
+    public static void PowerUserGranted(ILogger logger, Guid userId, Guid callerId)
+        => _powerUserGranted(logger, userId, callerId, null);
+
+    public static void PowerUserRevoked(ILogger logger, Guid userId, Guid callerId)
+        => _powerUserRevoked(logger, userId, callerId, null);
+
+    /// <summary>Reasons: <c>OwnsLocations</c>, <c>NotPowerUser</c>, <c>AdminPasswordReset</c>.</summary>
+    public static void RoleChangeRefused(ILogger logger, Guid userId, Guid callerId, string reason)
+        => _roleChangeRefused(logger, userId, callerId, reason, null);
+
+    public static void PasswordResetByAdmin(ILogger logger, Guid userId, Guid callerId)
+        => _passwordResetByAdmin(logger, userId, callerId, null);
+
     public static void AdminBootstrapFailed(ILogger logger, Exception exception)
         => _adminBootstrapFailed(logger, exception);
 

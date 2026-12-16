@@ -39,7 +39,7 @@ public class ChangePasswordEndpoint : Endpoint<ChangePasswordRequest>
         if (!result.IsSuccess)
         {
             AddError(result.Error.Description, result.Error.Code);
-            ThrowIfAnyErrors(result.Error.Type switch
+            ThrowIfAnyErrors(result.Error.Code == "User.AdminPasswordReset" ? 403 : result.Error.Type switch
             {
                 ErrorType.NotFound => 404,
                 ErrorType.Validation => 400,

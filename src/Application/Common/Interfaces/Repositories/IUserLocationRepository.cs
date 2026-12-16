@@ -14,6 +14,9 @@ public interface IUserLocationRepository<T> : IRepository<T> where T : class
     /// <summary>True if the user has an owner link to the location. Does not care whether the location is active.</summary>
     Task<bool> IsOwnerAsync(Guid userId, Guid locationId, CancellationToken cancellationToken);
 
+    /// <summary>True if the user owns at least one location (spec 025: an owner must be a PowerUser or an Admin).</summary>
+    Task<bool> OwnsAnyLocationAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<int> CountOwnersAsync(Guid locationId, CancellationToken cancellationToken);
 
     /// <summary>Every link of the given users, with the location's name.</summary>

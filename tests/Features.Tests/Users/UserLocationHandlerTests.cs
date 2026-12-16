@@ -23,13 +23,14 @@ public class UserLocationHandlerTests
 
     public UserLocationHandlerTests()
     {
-        _link = new LinkUserLocationCommandHandler(_fx.UserRepository, _locations, _links,
+        _link = new LinkUserLocationCommandHandler(_fx.UserRepository, _fx.RoleRepository, _fx.UserRoleRepository,
+            _locations, _links,
             Substitute.For<ILogger<LinkUserLocationCommandHandler>>());
         _unlink = new UnlinkUserLocationCommandHandler(_fx.UserRepository, _locations, _links,
             Substitute.For<ILogger<UnlinkUserLocationCommandHandler>>());
 
         _admin = _fx.AddUser("admin@example.com", isAdmin: true);
-        _user = _fx.AddUser("user@example.com");
+        _user = _fx.AddUser("user@example.com", isPowerUser: true);
 
         _fx.UserRepository.ExistsAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(_fx.Users.Any(call.Arg<Expression<Func<User, bool>>>().Compile())));
@@ -42,6 +43,9 @@ public class UserLocationHandlerTests
                 _rows.Where(call.Arg<Expression<Func<UserLocation, bool>>>().Compile()).Cast<UserLocation?>().ToList()));
         _links.Insert(Arg.Do<UserLocation>(_rows.Add));
         _links.Delete(Arg.Do<UserLocation>(l => _rows.Remove(l)));
+        _links.OwnsAnyLocationAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(
+                _rows.Any(l => l.UserId == call.Arg<Guid>() && l.Role == LocationRole.Owner)));
         _links.CountOwnersAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(
                 _rows.Count(l => l.LocationId == call.Arg<Guid>() && l.Role == LocationRole.Owner)));
@@ -151,7 +155,7 @@ public class UserLocationHandlerTests
     [Fact]
     public async Task Link_ViewerToOwner_ChangesTheRoleAndAllowsASecondOwner()
     {
-        User first = _fx.AddUser("first@example.com");
+        User first = _fx.AddUser("first@example.com", isPowerUser: true);
         await LinkAs(first);
         await LinkAs(_user, LocationRole.Viewer);
 
@@ -177,7 +181,7 @@ public class UserLocationHandlerTests
     [Fact]
     public async Task Link_DemotingAnOwnerWhenAnotherExists_Succeeds()
     {
-        User other = _fx.AddUser("other@example.com");
+        User other = _fx.AddUser("other@example.com", isPowerUser: true);
         await LinkAs(_user);
         await LinkAs(other);
 
@@ -203,8 +207,8 @@ public class UserLocationHandlerTests
     [Fact]
     public async Task Unlink_AViewer_AndASurplusOwner_Succeed()
     {
-        User viewer = _fx.AddUser("viewer@example.com");
-        User surplus = _fx.AddUser("surplus@example.com");
+        User viewer = _fx.AddUser("viewer@example.com", isPowerUser: true);
+        User surplus = _fx.AddUser("surplus@example.com", isPowerUser: true);
         await LinkAs(_user);
         await LinkAs(surplus);
         await LinkAs(viewer, LocationRole.Viewer);
@@ -217,4 +221,48 @@ public class UserLocationHandlerTests
         Assert.Equal(_user.Id, Assert.Single(_rows).UserId);
     }
 
+
+    [Fact]
+    public async Task Link_PlainUserAsOwner_ReturnsNotPowerUserConflictAndLinksNothing()
+    {
+        User plain = _fx.AddUser("plain@example.com");
+
+        Result<UserLocationChangeResponse> result = await LinkAs(plain, LocationRole.Owner);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("User.NotPowerUser", result.Error.Code);
+        Assert.Equal(ErrorType.Conflict, result.Error.Type);
+        Assert.Empty(_rows);
+    }
+
+    [Fact]
+    public async Task Link_PlainUserViewerMadeOwner_ReturnsNotPowerUserConflict()
+    {
+        User plain = _fx.AddUser("plain@example.com");
+        await LinkAs(plain, LocationRole.Viewer);
+
+        Result<UserLocationChangeResponse> result = await LinkAs(plain, LocationRole.Owner);
+
+        Assert.Equal("User.NotPowerUser", result.Error.Code);
+        Assert.Equal(LocationRole.Viewer, Assert.Single(_rows).Role);
+    }
+
+    [Fact]
+    public async Task Link_PlainUserAsViewer_Works()
+    {
+        User plain = _fx.AddUser("plain@example.com");
+
+        Result<UserLocationChangeResponse> result = await LinkAs(plain, LocationRole.Viewer);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(LocationRole.Viewer, Assert.Single(_rows).Role);
+    }
+
+    [Fact]
+    public async Task Link_AdminWithoutPowerUserAsOwner_Works()
+    {
+        Result<UserLocationChangeResponse> result = await LinkAs(_admin, LocationRole.Owner);
+
+        Assert.True(result.IsSuccess);
+    }
 }

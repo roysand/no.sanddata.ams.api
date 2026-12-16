@@ -29,7 +29,8 @@ public class RevokeAdminEndpoint : EndpointWithoutRequest
             s.Response(401, "Not signed in");
             s.Response(403, "Administrator role required");
             s.Response(404, "User not found");
-            s.Response(409, "The last active administrator cannot be demoted");
+            s.Response(409, "The last active administrator cannot be demoted, or the user owns a location and is " +
+                            "not a PowerUser (spec 025)");
         });
     }
 

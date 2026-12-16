@@ -13,6 +13,7 @@ namespace Features.WaterHeaters.Handlers;
 /// <summary>Deletes the connection (and with it the key and device id). Stored power samples are kept.</summary>
 public class RemoveWaterHeaterCommandHandler(
     ILocationRepository<Location> locations,
+    IUserLocationRepository<UserLocation> links,
     IWaterHeaterRepository<WaterHeater> heaters,
     WaterHeaterStateCache cache,
     ILogger<RemoveWaterHeaterCommandHandler> logger)
@@ -20,9 +21,10 @@ public class RemoveWaterHeaterCommandHandler(
 {
     public async Task<Result<WaterHeaterRemoved>> Handle(RemoveWaterHeaterCommand command, CancellationToken ct)
     {
-        if (await locations.GetByIdAsync(command.LocationId, ct) is null)
+        if (await WaterHeaterAccess.CheckAsync(
+                command.IsAdmin, command.ActingUserId, command.LocationId, locations, links, ct) is { } denied)
         {
-            return Result.Failure<WaterHeaterRemoved>(Error.NotFound("Location.NotFound", "Location not found"));
+            return Result.Failure<WaterHeaterRemoved>(denied);
         }
 
         WaterHeater? heater = await heaters.GetByLocationAsync(command.LocationId, ct);

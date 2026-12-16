@@ -190,7 +190,7 @@ Roles(RoleNames.Admin);                                      // role-gated (401 
 AllowAnonymous();                                             // open
 ```
 
-Roles: `Admin` and `User` (Admin is a superset). Every user-management endpoint requires sign-in; admin-only actions use `Roles(RoleNames.Admin)`, own-account actions pass `Caller.From(User)` to the handler. The first Admin is the account named by `Bootstrap:OwnerEmail` (default `roy@sanddata.no`), promoted at startup while no Admin exists. Rules, the first-owner SQL for an empty database, and the `AutoInclude` caveat: [AuthenticationGuide.md](AuthenticationGuide.md#roles-and-first-admin).
+Roles: `User`, `PowerUser` and `Admin`, which add up (every account holds `User`; `PowerUser` and `Admin` are extra rows). Every user-management endpoint requires sign-in; admin-only actions use `Roles(RoleNames.Admin)`, own-account actions pass `Caller.From(User)` to the handler. Setting up a location uses `Roles(RoleNames.PowerUser, RoleNames.Admin)`, and the handler then checks the caller owns it (viewer 403, stranger 404). An account whose password an Admin set must change it first: `PasswordChangeGateMiddleware` refuses everything else with 403 `Auth.PasswordChangeRequired`, and an Admin reset ends the user's sessions at once (spec 025). The first Admin is the account named by `Bootstrap:OwnerEmail` (default `roy@sanddata.no`), promoted at startup while no Admin exists. Rules, the first-owner SQL for an empty database, and the `AutoInclude` caveat: [AuthenticationGuide.md](AuthenticationGuide.md#roles-and-first-admin).
 
 Full login flow, securing-endpoint examples, and reading claims in handlers: [AuthenticationGuide.md](AuthenticationGuide.md).
 

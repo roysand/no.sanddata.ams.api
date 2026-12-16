@@ -15,12 +15,13 @@ public class LocationPricingHandlerTests
 
     private readonly ILocationRepository<Location> _locations = Substitute.For<ILocationRepository<Location>>();
     private readonly FakePriceRateRepository _rates = new();
+    private readonly IUserLocationRepository<UserLocation> _links = Substitute.For<IUserLocationRepository<UserLocation>>();
 
     private static Location LocationNamed(string name) =>
         new(Guid.NewGuid(), name, "Addr", "SN-" + name, "NO1", true, false);
 
     private SetLocationPricingCommandHandler SetHandler() =>
-        new(_locations, _rates, Substitute.For<ILogger<SetLocationPricingCommandHandler>>());
+        new(_locations, _links, _rates, Substitute.For<ILogger<SetLocationPricingCommandHandler>>());
 
     private ListLocationPricingQueryHandler ListHandler() =>
         new(_locations, _rates, Substitute.For<ILogger<ListLocationPricingQueryHandler>>());
@@ -36,7 +37,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, tariff.Id, 0.0250m, null, null, null, Admin, 27.20m),
+            new SetLocationPricingCommand(location.Id, tariff.Id, 0.0250m, null, null, null, Admin, true, 27.20m),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -57,7 +58,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler()
-            .Handle(new SetLocationPricingCommand(location.Id, null, 0m, null, null, null, Admin), CancellationToken.None);
+            .Handle(new SetLocationPricingCommand(location.Id, null, 0m, null, null, null, Admin, true), CancellationToken.None);
 
         Assert.Null(location.GridTariffId);
         Assert.False(result.Value.IsComplete);
@@ -68,7 +69,7 @@ public class LocationPricingHandlerTests
     public async Task Set_OnAnUnknownLocation_IsLocationNotFound()
     {
         Result<LocationPricingResponse> result = await SetHandler()
-            .Handle(new SetLocationPricingCommand(Guid.NewGuid(), null, 0m, null, null, null, Admin), CancellationToken.None);
+            .Handle(new SetLocationPricingCommand(Guid.NewGuid(), null, 0m, null, null, null, Admin, true), CancellationToken.None);
 
         Assert.Equal("Pricing.LocationNotFound", result.Error.Code);
         Assert.Equal(ErrorType.NotFound, result.Error.Type);
@@ -82,7 +83,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler()
-            .Handle(new SetLocationPricingCommand(location.Id, Guid.NewGuid(), 0.02m, null, null, null, Admin), CancellationToken.None);
+            .Handle(new SetLocationPricingCommand(location.Id, Guid.NewGuid(), 0.02m, null, null, null, Admin, true), CancellationToken.None);
 
         Assert.Equal("Pricing.TariffNotFound", result.Error.Code);
         Assert.Null(location.GridTariffId);
@@ -138,7 +139,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, null, 0m, true, true, true, Admin), CancellationToken.None);
+            new SetLocationPricingCommand(location.Id, null, 0m, true, true, true, Admin, true), CancellationToken.None);
 
         Assert.True(location.ElectricityTaxExempt);
         Assert.True(location.VatExempt);
@@ -156,7 +157,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, null, 0.01m, null, true, null, Admin), CancellationToken.None);
+            new SetLocationPricingCommand(location.Id, null, 0.01m, null, true, null, Admin, true), CancellationToken.None);
 
         Assert.True(location.ElectricityTaxExempt);
         Assert.True(location.VatExempt);
@@ -174,7 +175,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, null, 0.02m, null, null, null, Admin), CancellationToken.None);
+            new SetLocationPricingCommand(location.Id, null, 0.02m, null, null, null, Admin, true), CancellationToken.None);
 
         Assert.Equal(27.20m, location.SupplierMonthlyFee);
     }
@@ -188,7 +189,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, tariff.Id, 0m, null, null, null, Admin, 0m),
+            new SetLocationPricingCommand(location.Id, tariff.Id, 0m, null, null, null, Admin, true, 0m),
             CancellationToken.None);
 
         Assert.Equal(0m, result.Value.SupplierMonthlyFee);
@@ -204,7 +205,7 @@ public class LocationPricingHandlerTests
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
         Result<LocationPricingResponse> result = await SetHandler().Handle(
-            new SetLocationPricingCommand(location.Id, tariff.Id, 0.02m, null, null, null, Admin),
+            new SetLocationPricingCommand(location.Id, tariff.Id, 0.02m, null, null, null, Admin, true),
             CancellationToken.None);
 
         Assert.Null(result.Value.SupplierMonthlyFee);
@@ -219,8 +220,8 @@ public class LocationPricingHandlerTests
         Location location = LocationNamed("Cabin");
         _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
 
-        await new SetLocationPricingCommandHandler(_locations, _rates, logger).Handle(
-            new SetLocationPricingCommand(location.Id, null, 0.02m, null, null, null, Admin, 27.20m),
+        await new SetLocationPricingCommandHandler(_locations, _links, _rates, logger).Handle(
+            new SetLocationPricingCommand(location.Id, null, 0.02m, null, null, null, Admin, true, 27.20m),
             CancellationToken.None);
 
         logger.Received(1).Log(
@@ -229,5 +230,74 @@ public class LocationPricingHandlerTests
             Arg.Is<object>(state => state.ToString()!.Contains("27.2") && state.ToString()!.Contains(Admin.ToString())),
             null,
             Arg.Any<Func<object, Exception?, string>>());
+    }
+
+    // ---- owners (spec 025) ------------------------------------------------------------------------------------
+
+    private static readonly Guid PowerUser = Guid.NewGuid();
+
+    private Location OwnedBy(bool owner, bool viewer = false)
+    {
+        Location location = LocationNamed("Hytta");
+        _locations.GetByIdAsync(location.Id, Arg.Any<CancellationToken>()).Returns(location);
+        _links.IsOwnerAsync(PowerUser, location.Id, Arg.Any<CancellationToken>()).Returns(owner);
+        _locations.IsUserAssociatedAsync(PowerUser, location.Id, Arg.Any<CancellationToken>()).Returns(owner || viewer);
+        return location;
+    }
+
+    private Task<Result<LocationPricingResponse>> SetAsPowerUser(Location location) =>
+        SetHandler().Handle(
+            new SetLocationPricingCommand(location.Id, null, 0.03m, null, null, null, PowerUser, false),
+            CancellationToken.None);
+
+    private Task<Result<LocationPricingResponse>> GetAsPowerUser(Location location) =>
+        new GetLocationPricingQueryHandler(_locations, _links, _rates)
+            .Handle(new GetLocationPricingQuery(location.Id, PowerUser, false), CancellationToken.None);
+
+    [Fact]
+    public async Task Owner_SetsAndReadsTheirLocationsPricing()
+    {
+        Location location = OwnedBy(owner: true);
+
+        Result<LocationPricingResponse> set = await SetAsPowerUser(location);
+        Result<LocationPricingResponse> read = await GetAsPowerUser(location);
+
+        Assert.True(set.IsSuccess);
+        Assert.Equal(0.03m, location.SupplierMarkupPerKwh);
+        Assert.Equal(0.03m, read.Value.SupplierMarkupPerKwh);
+    }
+
+    [Fact]
+    public async Task Viewer_IsForbiddenAndNothingIsSaved()
+    {
+        Location location = OwnedBy(owner: false, viewer: true);
+
+        Result<LocationPricingResponse> set = await SetAsPowerUser(location);
+        Result<LocationPricingResponse> read = await GetAsPowerUser(location);
+
+        Assert.Equal("Pricing.Forbidden", set.Error.Code);
+        Assert.Equal("Pricing.Forbidden", read.Error.Code);
+        Assert.Equal(0m, location.SupplierMarkupPerKwh);
+        await _locations.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Stranger_GetsNotFound()
+    {
+        Location location = OwnedBy(owner: false);
+
+        Assert.Equal("Pricing.LocationNotFound", (await SetAsPowerUser(location)).Error.Code);
+        Assert.Equal("Pricing.LocationNotFound", (await GetAsPowerUser(location)).Error.Code);
+    }
+
+    [Fact]
+    public async Task Admin_ReadsAnyLocation()
+    {
+        Location location = OwnedBy(owner: false);
+
+        Result<LocationPricingResponse> read = await new GetLocationPricingQueryHandler(_locations, _links, _rates)
+            .Handle(new GetLocationPricingQuery(location.Id, Admin, true), CancellationToken.None);
+
+        Assert.True(read.IsSuccess);
     }
 }

@@ -36,8 +36,9 @@ public class ConnectWaterHeaterHandlerTests
     private Task<Result<WaterHeaterSettingsResponse>> Connect(
         string deviceId = OsoSamples.DeviceId, DateOnly? expiresOn = null) =>
         new ConnectWaterHeaterCommandHandler(
-                _locations, _heaters, _client, WaterHeaterTestData.StateCache(_client), _protector, Now, NullLogger<ConnectWaterHeaterCommandHandler>.Instance)
-            .Handle(new ConnectWaterHeaterCommand(UserId, LocationId, OsoSamples.Key, deviceId, expiresOn), default);
+                _locations, Substitute.For<IUserLocationRepository<UserLocation>>(), _heaters, _client, WaterHeaterTestData.StateCache(_client), _protector, Now,
+                NullLogger<ConnectWaterHeaterCommandHandler>.Instance)
+            .Handle(new ConnectWaterHeaterCommand(UserId, true, LocationId, OsoSamples.Key, deviceId, expiresOn), default);
 
     [Fact]
     public async Task OsoAccepts_InsertsTheHeaterWithTheProtectedKey()

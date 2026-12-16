@@ -20,6 +20,7 @@ namespace Features.WaterHeaters.Handlers;
 /// </summary>
 public class ConnectWaterHeaterCommandHandler(
     ILocationRepository<Location> locations,
+    IUserLocationRepository<UserLocation> links,
     IWaterHeaterRepository<WaterHeater> heaters,
     IWaterHeaterClient client,
     WaterHeaterStateCache cache,
@@ -42,9 +43,10 @@ public class ConnectWaterHeaterCommandHandler(
 
     private async Task<Result<WaterHeaterSettingsResponse>> ConnectAsync(ConnectWaterHeaterCommand command, CancellationToken ct)
     {
-        if (await locations.GetByIdAsync(command.LocationId, ct) is null)
+        if (await WaterHeaterAccess.CheckAsync(
+                command.IsAdmin, command.ActingUserId, command.LocationId, locations, links, ct) is { } denied)
         {
-            return Result.Failure<WaterHeaterSettingsResponse>(Error.NotFound("Location.NotFound", "Location not found"));
+            return Result.Failure<WaterHeaterSettingsResponse>(denied);
         }
 
         if (!protector.IsConfigured)

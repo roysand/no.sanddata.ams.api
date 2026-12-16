@@ -1,3 +1,4 @@
+using Domain.Common;
 using FastEndpoints;
 using Features.Users.Endpoints;
 using FluentValidation;
@@ -27,5 +28,11 @@ public class CreateUserValidator : Validator<CreateUserRequest>
             .Matches(@"[A-Z]").WithMessage("Password must contain at least one uppercase letter")
             .Matches(@"[a-z]").WithMessage("Password must contain at least one lowercase letter")
             .Matches(@"[0-9]").WithMessage("Password must contain at least one number");
+
+        RuleFor(x => x.Role)
+            .Must(role => string.IsNullOrWhiteSpace(role)
+                          || string.Equals(role.Trim(), RoleNames.User, StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(role.Trim(), RoleNames.PowerUser, StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Role must be User or PowerUser");
     }
 }

@@ -109,9 +109,10 @@ public class NoSecretsInLogsTests
         heaters.Insert(Arg.Do<WaterHeater>(h => saved = h));
 
         Result<WaterHeaterSettingsResponse> connected = await new ConnectWaterHeaterCommandHandler(
-                locations, heaters, client, cache, protector, new FixedTimeProvider("2026-11-19T18:08:31Z"),
+                locations, Substitute.For<IUserLocationRepository<UserLocation>>(), heaters, client, cache, protector,
+                new FixedTimeProvider("2026-11-19T18:08:31Z"),
                 loggers.CreateLogger<ConnectWaterHeaterCommandHandler>())
-            .Handle(new ConnectWaterHeaterCommand(UserId, LocationId, OsoSamples.Key, OsoSamples.DeviceId), default);
+            .Handle(new ConnectWaterHeaterCommand(UserId, true, LocationId, OsoSamples.Key, OsoSamples.DeviceId), default);
 
         // Read the state with a stored heater, whatever connect did.
         heaters.GetByLocationAsync(LocationId, Arg.Any<CancellationToken>()).Returns(
@@ -257,11 +258,11 @@ public class NoSecretsInLogsTests
                 protector.Protect(OsoSamples.Key, LocationId), WaterHeaterTestData.KeyExpiresOn));
 
         Result<WaterHeaterHighDemandResponse> result = await new SetWaterHeaterHighDemandCommandHandler(
-                locations, heaters, sp.GetRequiredService<IWaterHeaterClient>(),
+                locations, Substitute.For<IUserLocationRepository<UserLocation>>(), heaters, sp.GetRequiredService<IWaterHeaterClient>(),
                 StateCache(sp.GetRequiredService<IWaterHeaterClient>()), protector,
                 new FixedTimeProvider("2026-11-26T05:21:20Z"),
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<SetWaterHeaterHighDemandCommandHandler>())
-            .Handle(new SetWaterHeaterHighDemandCommand(UserId, LocationId, on), default);
+            .Handle(new SetWaterHeaterHighDemandCommand(UserId, true, LocationId, on), default);
 
         Assert.Equal(osoAnswer == HttpStatusCode.OK && !timesOut, result.IsSuccess);
         AssertNoSecrets(result.IsSuccess ? result.Value : result.Error);
