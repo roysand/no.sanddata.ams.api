@@ -10,6 +10,8 @@ namespace Features.Users.Handlers;
 
 public class LinkUserLocationCommandHandler(
     IUserRepository<User> userRepository,
+    IRoleRepository<Role> roleRepository,
+    IUserRoleRepository<UserRole> userRoleRepository,
     ILocationRepository<Location> locationRepository,
     IUserLocationRepository<UserLocation> userLocationRepository,
     ILogger<LinkUserLocationCommandHandler> logger)
@@ -27,6 +29,15 @@ public class LinkUserLocationCommandHandler(
         {
             return Result.Failure<UserLocationChangeResponse>(
                 Error.NotFound("Location.NotFound", "Location not found"));
+        }
+
+        // Spec 025, FR-007: only a PowerUser or an Admin may own a location.
+        if (command.Role == LocationRole.Owner
+            && !await RoleCheck.HoldsAnyAsync(
+                command.UserId, roleRepository, userRoleRepository, ct, RoleNames.PowerUser, RoleNames.Admin))
+        {
+            LogMessages.RoleChangeRefused(logger, command.UserId, command.Caller.Id, "NotPowerUser");
+            return Result.Failure<UserLocationChangeResponse>(OwnershipErrors.NotPowerUser);
         }
 
         UserLocation? link = (await userLocationRepository.FindAsync(

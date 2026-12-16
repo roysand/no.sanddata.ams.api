@@ -10,18 +10,19 @@ namespace Features.WaterHeaters.Endpoints;
 
 /// <summary>
 /// The two High Demand switches (spec 022, contracts/endpoints.md): <c>PUT</c> turns it on and <c>DELETE</c> turns it
-/// off. Admin only. The only input is the route's location id, read with <c>Route&lt;Guid&gt;</c> as in
-/// <see cref="RemoveWaterHeaterEndpoint"/>, so there is no validator (research R5).
+/// off. The Admin route, and since spec 025 an owner route for a PowerUser who owns the location. The only input is
+/// the route's location id, read with <c>Route&lt;Guid&gt;</c> as in <see cref="RemoveWaterHeaterEndpoint"/>, so there
+/// is no validator (research R5).
 /// </summary>
 internal static class HighDemandSwitch
 {
-    public const string Route = "/api/admin/locations/{locationId}/water-heater/high-demand";
+    public static string Route(bool ownerRoute) => WaterHeaterRoutes.Of(ownerRoute, "/high-demand");
 
-    public static void Describe(EndpointSummary s, bool on)
+    public static void Describe(EndpointSummary s, bool on, bool ownerRoute)
     {
-        s.Summary = on
-            ? "Turn the water heater's High Demand on (admin)"
-            : "Turn the water heater's High Demand off (admin)";
+        s.Summary = (on
+            ? "Turn the water heater's High Demand on "
+            : "Turn the water heater's High Demand off ") + WaterHeaterRoutes.Who(ownerRoute);
         s.Description = (on
                 ? "Sends OSO's High Demand switch, which OSO keeps on for 24 hours. "
                 : "Sends OSO's High Demand switch off; turning it off when it's off is not an error. ") +
@@ -30,7 +31,7 @@ internal static class HighDemandSwitch
             "switch was made either way.";
         s.Response(200, "Switched");
         s.Response(401, "Not signed in");
-        s.Response(403, "Administrator role required");
+        s.Response(403, WaterHeaterRoutes.ForbiddenText(ownerRoute));
         s.Response(404, "Location not found (Location.NotFound), or no water heater connected " +
                         "(WaterHeater.NotConnected)");
         s.Response(502, "OSO rejected the stored key or device id (WaterHeater.Rejected), no longer offers " +
@@ -42,25 +43,25 @@ internal static class HighDemandSwitch
 }
 
 /// <summary>What both switches share: route, auth and sending the command.</summary>
-public abstract class HighDemandSwitchEndpoint(IDispatcher dispatcher, bool on)
+public abstract class HighDemandSwitchEndpoint(IDispatcher dispatcher, bool on, bool ownerRoute = false)
     : EndpointWithoutRequest<WaterHeaterHighDemandResponse>
 {
     public override void Configure()
     {
         if (on)
         {
-            Put(HighDemandSwitch.Route);
+            Put(HighDemandSwitch.Route(ownerRoute));
         }
         else
         {
-            Delete(HighDemandSwitch.Route);
+            Delete(HighDemandSwitch.Route(ownerRoute));
         }
 
         Tags("WaterHeater");
         Description(b => b.WithTags("WaterHeater"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
-        Summary(s => HighDemandSwitch.Describe(s, on));
+        Roles(WaterHeaterRoutes.RolesFor(ownerRoute));
+        Summary(s => HighDemandSwitch.Describe(s, on, ownerRoute));
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -68,7 +69,8 @@ public abstract class HighDemandSwitchEndpoint(IDispatcher dispatcher, bool on)
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         Result<WaterHeaterHighDemandResponse> result = await dispatcher.Send(
-            new SetWaterHeaterHighDemandCommand(userId, Route<Guid>("locationId"), on), ct);
+            new SetWaterHeaterHighDemandCommand(userId, User.IsInRole(RoleNames.Admin), Route<Guid>("locationId"), on),
+            ct);
 
         if (!result.IsSuccess)
         {
@@ -85,3 +87,10 @@ public class TurnOnWaterHeaterHighDemandEndpoint(IDispatcher dispatcher)
 
 public class TurnOffWaterHeaterHighDemandEndpoint(IDispatcher dispatcher)
     : HighDemandSwitchEndpoint(dispatcher, on: false);
+
+/// <summary>Spec 025: the same switch for a PowerUser who owns the location.</summary>
+public class TurnOnOwnWaterHeaterHighDemandEndpoint(IDispatcher dispatcher)
+    : HighDemandSwitchEndpoint(dispatcher, on: true, ownerRoute: true);
+
+public class TurnOffOwnWaterHeaterHighDemandEndpoint(IDispatcher dispatcher)
+    : HighDemandSwitchEndpoint(dispatcher, on: false, ownerRoute: true);

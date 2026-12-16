@@ -22,13 +22,14 @@ public class UpdateUserEndpoint : Endpoint<UpdateUserRequest, UpdateUserResponse
         Summary(s =>
         {
             s.Summary = "Update user";
-            s.Description = "Update a user. Users can update their own account; administrators can update any account.";
+            s.Description = "Update a user. Users can change their own name; only administrators change an e-mail " +
+                            "address (User.EmailAdminOnly) or the active flag, and they can update any account.";
             s.ExampleRequest = new UpdateUserRequest(Guid.NewGuid(), "John", "Doe", "john.doe@example.com", true);
             s.Response(200, "User updated successfully");
             s.Response(401, "Not signed in");
             s.Response(404, "User not found");
             s.Response(409, "Email already exists");
-            s.Response(400, "Invalid request data");
+            s.Response(400, "Invalid request data, or a non-admin changing an e-mail address (User.EmailAdminOnly)");
         });
     }
 

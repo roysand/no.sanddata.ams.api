@@ -7,15 +7,19 @@ using Features.WaterHeaters.Commands;
 using Features.WaterHeaters.Logging;
 using Features.WaterHeaters.Mappers;
 using Features.WaterHeaters.Queries;
+using Features.WaterHeaters.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Features.WaterHeaters.Handlers;
+
 
 /// <summary>
 /// Changes only the OSO key's expiry date (spec 015, FR-004), for example after a typo or when OSO extends the key. The
 /// key is not needed and OSO is not called.
 /// </summary>
 public class SetWaterHeaterKeyExpiryCommandHandler(
+    ILocationRepository<Location> locations,
+    IUserLocationRepository<UserLocation> links,
     IWaterHeaterRepository<WaterHeater> heaters,
     TimeProvider clock,
     ILogger<SetWaterHeaterKeyExpiryCommandHandler> logger)
@@ -23,6 +27,12 @@ public class SetWaterHeaterKeyExpiryCommandHandler(
 {
     public async Task<Result<WaterHeaterSettingsResponse>> Handle(SetWaterHeaterKeyExpiryCommand command, CancellationToken ct)
     {
+        if (await WaterHeaterAccess.CheckAsync(
+                command.IsAdmin, command.ActingUserId, command.LocationId, locations, links, ct) is { } denied)
+        {
+            return Result.Failure<WaterHeaterSettingsResponse>(denied);
+        }
+
         WaterHeater? heater = await heaters.GetByLocationAsync(command.LocationId, ct);
         if (heater is null)
         {

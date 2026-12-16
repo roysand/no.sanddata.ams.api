@@ -61,4 +61,14 @@ public class JwtTokenServiceTests
         Assert.NotNull(principal);
         Assert.False(principal.IsInRole(RoleNames.Admin));
     }
+
+    [Fact]
+    public void GenerateToken_CarriesIssuedAt()
+    {
+        DateTime before = DateTime.UtcNow.AddSeconds(-1);
+
+        JwtSecurityToken jwt = new JwtSecurityTokenHandler().ReadJwtToken(_service.GenerateToken(_user, []));
+
+        Assert.InRange(jwt.IssuedAt, before, DateTime.UtcNow.AddSeconds(1));
+    }
 }

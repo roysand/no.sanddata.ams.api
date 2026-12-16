@@ -3,7 +3,9 @@ using Domain.Common;
 
 namespace Features.WaterHeaters.Queries;
 
-public sealed record GetWaterHeaterSettingsQuery(Guid LocationId) : IQuery<Result<WaterHeaterSettingsResponse>>;
+/// <summary>The connection of a location, for an Admin or (spec 025) an owner of the location.</summary>
+public sealed record GetWaterHeaterSettingsQuery(Guid LocationId, Guid ActingUserId, bool IsAdmin)
+    : IQuery<Result<WaterHeaterSettingsResponse>>;
 
 /// <summary>
 /// The connection as an Admin sees it. There is deliberately no field for the key. <paramref name="KeyExpiresOn"/> is the

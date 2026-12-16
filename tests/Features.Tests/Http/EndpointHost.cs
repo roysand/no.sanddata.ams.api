@@ -81,23 +81,36 @@ internal sealed class EndpointHost : IAsyncDisposable
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
 
-            var identity = new ClaimsIdentity(
-                [
-                    new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
-                    new Claim(ClaimTypes.Role, caller == HostCaller.Admin ? Domain.Common.RoleNames.Admin : Domain.Common.RoleNames.User)
-                ],
-                Scheme.Name);
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+                new(ClaimTypes.Role, Domain.Common.RoleNames.User)
+            };
+            if (caller == HostCaller.Admin)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, Domain.Common.RoleNames.Admin));
+            }
+            else if (caller == HostCaller.PowerUser)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, Domain.Common.RoleNames.PowerUser));
+            }
+
+            var identity = new ClaimsIdentity(claims, Scheme.Name);
             return Task.FromResult(
                 AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }
     }
 }
 
-/// <summary>Who the test host signs in as: an administrator (default), an ordinary user, or nobody.</summary>
+/// <summary>
+/// Who the test host signs in as: an administrator (default), an ordinary user, a PowerUser (spec 025), or nobody.
+/// Every signed-in caller holds User; Admin and PowerUser are added on top, as in the database.
+/// </summary>
 public enum HostCaller
 {
     Admin,
     User,
+    PowerUser,
     Anonymous
 }
 

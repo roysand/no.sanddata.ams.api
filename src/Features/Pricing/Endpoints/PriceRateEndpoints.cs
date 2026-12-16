@@ -13,7 +13,7 @@ namespace Features.Pricing.Endpoints;
 /// <summary>The status an error answers with, as the other admin endpoints map it.</summary>
 internal static class PricingErrors
 {
-    public static int StatusOf(Error error) => error.Type switch
+    public static int StatusOf(Error error) => error.Code == "Pricing.Forbidden" ? 403 : error.Type switch
     {
         ErrorType.NotFound => 404,
         ErrorType.Conflict => 409,

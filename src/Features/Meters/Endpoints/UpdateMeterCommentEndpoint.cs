@@ -20,6 +20,8 @@ public class UpdateMeterCommentEndpoint : Endpoint<UpdateMeterCommentRequest, Me
         Tags("Meters");
         Description(b => b.WithTags("Meters"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
+        // Spec 025: changing a location is for PowerUsers (and Admins); a plain User only looks.
+        Roles(RoleNames.PowerUser, RoleNames.Admin);
         Summary(s =>
         {
             s.Summary = "Edit a reader's comment";
@@ -29,6 +31,7 @@ public class UpdateMeterCommentEndpoint : Endpoint<UpdateMeterCommentRequest, Me
             s.Response(200, "Comment updated");
             s.Response(400, "Comment is longer than 200 characters");
             s.Response(401, "Not signed in");
+            s.Response(403, "PowerUser or Administrator role required");
             s.Response(404, "Reader not found, or you do not own its location");
         });
     }

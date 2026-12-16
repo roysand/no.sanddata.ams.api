@@ -23,6 +23,7 @@ public static class WaterHeaterErrorStatus
         "WaterHeater.Rejected" => onConnect ? 400 : 502,
         "WaterHeater.InvalidResponse" or "WaterHeater.KeyUnreadable" or "WaterHeater.HighDemandNotOffered" => 502,
         "WaterHeater.Unavailable" or "WaterHeater.EncryptionNotConfigured" => 503,
+        "WaterHeater.Forbidden" => 403,
         _ => error.Type switch
         {
             ErrorType.NotFound => 404,
@@ -61,16 +62,22 @@ public class ConnectWaterHeaterEndpoint : Endpoint<ConnectWaterHeaterRequest, Wa
 
     public ConnectWaterHeaterEndpoint(IDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>
+    /// False: the Admin route under /api/admin. True: the owner route under /api/locations (spec 025), for a PowerUser
+    /// who owns the location or an Admin; the handler checks ownership.
+    /// </summary>
+    protected virtual bool OwnerRoute => false;
+
     public override void Configure()
     {
-        Put("/api/admin/locations/{locationId}/water-heater");
+        Put(WaterHeaterRoutes.Of(OwnerRoute, ""));
         Tags("WaterHeater");
         Description(b => b.WithTags("WaterHeater"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
+        Roles(WaterHeaterRoutes.RolesFor(OwnerRoute));
         Summary(s =>
         {
-            s.Summary = "Connect or replace the OSO water heater of a location (admin)";
+            s.Summary = "Connect or replace the OSO water heater of a location " + WaterHeaterRoutes.Who(OwnerRoute);
             s.Description = "Checks the subscription key and device id with OSO before saving. The key is stored " +
                              "encrypted and is never returned; the device id is shown only shortened. Connecting " +
                              "again replaces the old key and device id. keyExpiresOn (yyyy-MM-dd, " +
@@ -81,7 +88,7 @@ public class ConnectWaterHeaterEndpoint : Endpoint<ConnectWaterHeaterRequest, Wa
                             "(WaterHeater.Rejected), or the date is not after today or more than five years ahead " +
                             "(WaterHeater.KeyExpiryOutOfRange)");
             s.Response(401, "Not signed in");
-            s.Response(403, "Administrator role required");
+            s.Response(403, WaterHeaterRoutes.ForbiddenText(OwnerRoute));
             s.Response(404, "Location not found");
             s.Response(409, "The device is connected to another location (WaterHeater.DeviceInUse)");
             s.Response(502, "OSO answered in an unexpected way (WaterHeater.InvalidResponse)");
@@ -96,7 +103,8 @@ public class ConnectWaterHeaterEndpoint : Endpoint<ConnectWaterHeaterRequest, Wa
 
         DateOnly? expiresOn = req.KeyExpiresOn is { } text ? KeyExpiryDate.Parse(text) : null;
         Result<WaterHeaterSettingsResponse> result = await _dispatcher.Send(
-            new ConnectWaterHeaterCommand(userId, req.LocationId, req.SubscriptionKey, req.DeviceId, expiresOn), ct);
+            new ConnectWaterHeaterCommand(userId, User.IsInRole(RoleNames.Admin), req.LocationId, req.SubscriptionKey,
+                req.DeviceId, expiresOn), ct);
 
         if (!result.IsSuccess)
         {
@@ -114,29 +122,38 @@ public class GetWaterHeaterSettingsEndpoint : EndpointWithoutRequest<WaterHeater
 
     public GetWaterHeaterSettingsEndpoint(IDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>
+    /// False: the Admin route under /api/admin. True: the owner route under /api/locations (spec 025), for a PowerUser
+    /// who owns the location or an Admin; the handler checks ownership.
+    /// </summary>
+    protected virtual bool OwnerRoute => false;
+
     public override void Configure()
     {
-        Get("/api/admin/locations/{locationId}/water-heater");
+        // The owner route needs "/settings": GET /api/locations/{id}/water-heater is the live state for viewers.
+        Get(WaterHeaterRoutes.Of(OwnerRoute, OwnerRoute ? "/settings" : ""));
         Tags("WaterHeater");
         Description(b => b.WithTags("WaterHeater"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
+        Roles(WaterHeaterRoutes.RolesFor(OwnerRoute));
         Summary(s =>
         {
-            s.Summary = "Read the water heater connection of a location (admin)";
+            s.Summary = "Read the water heater connection of a location " + WaterHeaterRoutes.Who(OwnerRoute);
             s.Description = "The shortened device id, when it was connected and last changed, and the last day its OSO " +
                              "key is valid. Does not call OSO.";
             s.Response(200, "Connection found");
             s.Response(401, "Not signed in");
-            s.Response(403, "Administrator role required");
+            s.Response(403, WaterHeaterRoutes.ForbiddenText(OwnerRoute));
             s.Response(404, "Location not found, or no water heater connected (WaterHeater.NotConnected)");
         });
     }
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        Result<WaterHeaterSettingsResponse> result =
-            await _dispatcher.Send(new GetWaterHeaterSettingsQuery(Route<Guid>("locationId")), ct);
+        var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        Result<WaterHeaterSettingsResponse> result = await _dispatcher.Send(
+            new GetWaterHeaterSettingsQuery(Route<Guid>("locationId"), userId, User.IsInRole(RoleNames.Admin)), ct);
 
         if (!result.IsSuccess)
         {
@@ -154,20 +171,26 @@ public class RemoveWaterHeaterEndpoint : EndpointWithoutRequest
 
     public RemoveWaterHeaterEndpoint(IDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>
+    /// False: the Admin route under /api/admin. True: the owner route under /api/locations (spec 025), for a PowerUser
+    /// who owns the location or an Admin; the handler checks ownership.
+    /// </summary>
+    protected virtual bool OwnerRoute => false;
+
     public override void Configure()
     {
-        Delete("/api/admin/locations/{locationId}/water-heater");
+        Delete(WaterHeaterRoutes.Of(OwnerRoute, ""));
         Tags("WaterHeater");
         Description(b => b.WithTags("WaterHeater"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
+        Roles(WaterHeaterRoutes.RolesFor(OwnerRoute));
         Summary(s =>
         {
-            s.Summary = "Remove the water heater connection of a location (admin)";
+            s.Summary = "Remove the water heater connection of a location " + WaterHeaterRoutes.Who(OwnerRoute);
             s.Description = "Deletes the key and device id and stops sampling. Power samples already stored are kept.";
             s.Response(204, "Removed");
             s.Response(401, "Not signed in");
-            s.Response(403, "Administrator role required");
+            s.Response(403, WaterHeaterRoutes.ForbiddenText(OwnerRoute));
             s.Response(404, "Location not found, or no water heater connected (WaterHeater.NotConnected)");
         });
     }
@@ -177,7 +200,8 @@ public class RemoveWaterHeaterEndpoint : EndpointWithoutRequest
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         Result<WaterHeaterRemoved> result =
-            await _dispatcher.Send(new RemoveWaterHeaterCommand(userId, Route<Guid>("locationId")), ct);
+            await _dispatcher.Send(
+                new RemoveWaterHeaterCommand(userId, User.IsInRole(RoleNames.Admin), Route<Guid>("locationId")), ct);
 
         if (!result.IsSuccess)
         {
@@ -199,23 +223,29 @@ public class SetWaterHeaterKeyExpiryEndpoint : Endpoint<SetWaterHeaterKeyExpiryR
 
     public SetWaterHeaterKeyExpiryEndpoint(IDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>
+    /// False: the Admin route under /api/admin. True: the owner route under /api/locations (spec 025), for a PowerUser
+    /// who owns the location or an Admin; the handler checks ownership.
+    /// </summary>
+    protected virtual bool OwnerRoute => false;
+
     public override void Configure()
     {
-        Put("/api/admin/locations/{locationId}/water-heater/key-expiry");
+        Put(WaterHeaterRoutes.Of(OwnerRoute, "/key-expiry"));
         Tags("WaterHeater");
         Description(b => b.WithTags("WaterHeater"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
+        Roles(WaterHeaterRoutes.RolesFor(OwnerRoute));
         Summary(s =>
         {
-            s.Summary = "Change the expiry date of a water heater's OSO key (admin)";
+            s.Summary = "Change the expiry date of a water heater's OSO key " + WaterHeaterRoutes.Who(OwnerRoute);
             s.Description = "Changes only the last day the OSO key is valid, for example after a typo or when OSO " +
                              "extends the key. The key and the device id are not needed, and OSO is not called.";
             s.Response(200, "Changed");
             s.Response(400, "Missing or malformed date, or not after today or more than five years ahead " +
                             "(WaterHeater.KeyExpiryOutOfRange)");
             s.Response(401, "Not signed in");
-            s.Response(403, "Administrator role required");
+            s.Response(403, WaterHeaterRoutes.ForbiddenText(OwnerRoute));
             s.Response(404, "No water heater connected to this location (WaterHeater.NotConnected)");
         });
     }
@@ -225,7 +255,8 @@ public class SetWaterHeaterKeyExpiryEndpoint : Endpoint<SetWaterHeaterKeyExpiryR
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         Result<WaterHeaterSettingsResponse> result = await _dispatcher.Send(
-            new SetWaterHeaterKeyExpiryCommand(userId, req.LocationId, KeyExpiryDate.Parse(req.KeyExpiresOn)),
+            new SetWaterHeaterKeyExpiryCommand(
+                userId, User.IsInRole(RoleNames.Admin), req.LocationId, KeyExpiryDate.Parse(req.KeyExpiresOn)),
             ct);
 
         if (!result.IsSuccess)
@@ -236,4 +267,43 @@ public class SetWaterHeaterKeyExpiryEndpoint : Endpoint<SetWaterHeaterKeyExpiryR
 
         Response = result.Value;
     }
+}
+
+/// <summary>The Admin and owner routes of the water heater's setup (spec 025, research R3).</summary>
+public static class WaterHeaterRoutes
+{
+    public static string Of(bool ownerRoute, string suffix) =>
+        (ownerRoute ? "/api/locations/{locationId}/water-heater" : "/api/admin/locations/{locationId}/water-heater")
+        + suffix;
+
+    /// <summary>The owner route lets PowerUsers in; the handler then checks that they own the location.</summary>
+    public static string[] RolesFor(bool ownerRoute) =>
+        ownerRoute ? [RoleNames.PowerUser, RoleNames.Admin] : [RoleNames.Admin];
+
+    public static string Who(bool ownerRoute) => ownerRoute ? "(owner or admin)" : "(admin)";
+
+    public static string ForbiddenText(bool ownerRoute) => ownerRoute
+        ? "PowerUser or Administrator role required, or a viewer of the location (WaterHeater.Forbidden)"
+        : "Administrator role required";
+}
+
+public sealed class ConnectOwnWaterHeaterEndpoint(IDispatcher dispatcher) : ConnectWaterHeaterEndpoint(dispatcher)
+{
+    protected override bool OwnerRoute => true;
+}
+
+public sealed class GetOwnWaterHeaterSettingsEndpoint(IDispatcher dispatcher) : GetWaterHeaterSettingsEndpoint(dispatcher)
+{
+    protected override bool OwnerRoute => true;
+}
+
+public sealed class RemoveOwnWaterHeaterEndpoint(IDispatcher dispatcher) : RemoveWaterHeaterEndpoint(dispatcher)
+{
+    protected override bool OwnerRoute => true;
+}
+
+public sealed class SetOwnWaterHeaterKeyExpiryEndpoint(IDispatcher dispatcher)
+    : SetWaterHeaterKeyExpiryEndpoint(dispatcher)
+{
+    protected override bool OwnerRoute => true;
 }

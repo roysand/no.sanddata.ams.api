@@ -10,21 +10,55 @@ using Microsoft.Extensions.Logging;
 
 namespace Features.Pricing.Handlers;
 
+/// <summary>
+/// Who may see and change one location's pricing (spec 025, research R7): an Admin, or an owner of the location. A
+/// viewer gets 403; anyone else, and a location that doesn't exist, the same 404.
+/// </summary>
+internal static class LocationPricingAccess
+{
+    public static readonly Error LocationNotFound = Error.NotFound("Pricing.LocationNotFound", "Location not found");
+
+    public static readonly Error Forbidden = Error.Failure(
+        "Pricing.Forbidden", "Only an owner of the location or an Admin may change its pricing");
+
+    public static async Task<Result<Location>> CheckAsync(
+        bool isAdmin,
+        Guid userId,
+        Guid locationId,
+        ILocationRepository<Location> locations,
+        IUserLocationRepository<UserLocation> links,
+        CancellationToken ct)
+    {
+        if (!isAdmin && !await links.IsOwnerAsync(userId, locationId, ct))
+        {
+            return Result.Failure<Location>(
+                await locations.IsUserAssociatedAsync(userId, locationId, ct) ? Forbidden : LocationNotFound);
+        }
+
+        Location? location = await locations.GetByIdAsync(locationId, ct);
+        return location is null ? Result.Failure<Location>(LocationNotFound) : Result.Success(location);
+    }
+}
+
 public class SetLocationPricingCommandHandler(
     ILocationRepository<Location> locationRepository,
+    IUserLocationRepository<UserLocation> links,
     IPriceRateRepository rates,
     ILogger<SetLocationPricingCommandHandler> logger)
     : ICommandHandler<SetLocationPricingCommand, Result<LocationPricingResponse>>
 {
     public async Task<Result<LocationPricingResponse>> Handle(SetLocationPricingCommand command, CancellationToken ct)
     {
-        Location? location = await locationRepository.GetByIdAsync(command.LocationId, ct);
-        if (location is null)
+        Result<Location> allowed = await LocationPricingAccess.CheckAsync(
+            command.IsAdmin, command.ActingUserId, command.LocationId, locationRepository, links, ct);
+        if (allowed.IsFailure)
         {
-            LogMessages.Refused(logger, "LocationNotFound", command.ActingUserId);
-            return Result.Failure<LocationPricingResponse>(
-                Error.NotFound("Pricing.LocationNotFound", "Location not found"));
+            LogMessages.Refused(logger, allowed.Error == LocationPricingAccess.Forbidden ? "Forbidden" : "LocationNotFound",
+                command.ActingUserId);
+            return Result.Failure<LocationPricingResponse>(allowed.Error);
         }
+
+        Location location = allowed.Value;
 
         GridTariff? tariff = null;
         if (command.GridTariffId is { } tariffId)
@@ -85,5 +119,26 @@ public class ListLocationPricingQueryHandler(
         LogMessages.Listed(logger, "location pricing", query.ActingUserId, responses.Count);
 
         return Result.Success<IReadOnlyList<LocationPricingResponse>>(responses);
+    }
+}
+
+public class GetLocationPricingQueryHandler(
+    ILocationRepository<Location> locationRepository,
+    IUserLocationRepository<UserLocation> links,
+    IPriceRateRepository rates)
+    : IQueryHandler<GetLocationPricingQuery, Result<LocationPricingResponse>>
+{
+    public async Task<Result<LocationPricingResponse>> Handle(GetLocationPricingQuery query, CancellationToken ct)
+    {
+        Result<Location> allowed = await LocationPricingAccess.CheckAsync(
+            query.IsAdmin, query.ActingUserId, query.LocationId, locationRepository, links, ct);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<LocationPricingResponse>(allowed.Error);
+        }
+
+        Location location = allowed.Value;
+        GridTariff? tariff = location.GridTariffId is { } id ? await rates.GetGridTariffByIdAsync(id, ct) : null;
+        return Result.Success(PricingMapper.ToLocationPricingResponse(location, tariff?.Name));
     }
 }

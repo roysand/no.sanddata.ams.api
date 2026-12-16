@@ -45,3 +45,7 @@ public record ListPriceRatesQuery(PriceRateKind? Kind, Guid ActingUserId)
 public record ListGridTariffsQuery(Guid ActingUserId) : IQuery<Result<IReadOnlyList<GridTariffResponse>>>;
 
 public record ListLocationPricingQuery(Guid ActingUserId) : IQuery<Result<IReadOnlyList<LocationPricingResponse>>>;
+
+/// <summary>One location's pricing settings, for an Admin or (spec 025) an owner of the location.</summary>
+public record GetLocationPricingQuery(Guid LocationId, Guid ActingUserId, bool IsAdmin)
+    : IQuery<Result<LocationPricingResponse>>;

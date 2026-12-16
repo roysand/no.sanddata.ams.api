@@ -11,5 +11,6 @@ public record LoginResponse(
     string Email,
     string[] Roles,
     DateTime AccessTokenExpiry,
-    DateTime RefreshTokenExpiry
+    DateTime RefreshTokenExpiry,
+    bool MustChangePassword
 );

@@ -28,6 +28,7 @@ public record DeleteGridTariffRateCommand(Guid GridTariffId, Guid RateId, Guid A
 /// <param name="VatExempt">Null keeps the current value.</param>
 /// <param name="IsHolidayHome">Null keeps the current value.</param>
 /// <param name="SupplierMonthlyFee">NOK per month excluding VAT; null keeps the current value.</param>
+/// <param name="IsAdmin">False: the caller must own the location (spec 025).</param>
 public record SetLocationPricingCommand(
     Guid LocationId,
     Guid? GridTariffId,
@@ -36,6 +37,7 @@ public record SetLocationPricingCommand(
     bool? VatExempt,
     bool? IsHolidayHome,
     Guid ActingUserId,
+    bool IsAdmin,
     decimal? SupplierMonthlyFee = null)
     : ICommand<Result<LocationPricingResponse>>;
 

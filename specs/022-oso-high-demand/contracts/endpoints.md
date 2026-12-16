@@ -3,6 +3,10 @@
 Two new endpoints, Admin only. Nothing else changes: the heater's state (`GET /api/locations/{id}/water-heater`)
 already shows High Demand as `specialMode.mode = "Supercharge"` (spec 011).
 
+> **Since spec 025:** both switches also exist as owner routes, `PUT`/`DELETE
+> /api/locations/{locationId}/water-heater/high-demand`, for a PowerUser who owns the location (or an Admin). A viewer
+> gets 403 `WaterHeater.Forbidden`, anyone else 404.
+
 ## `PUT /api/admin/locations/{locationId}/water-heater/high-demand`
 
 Turns High Demand on. OSO keeps it on for 24 hours, or until it's turned off. No body.

@@ -51,6 +51,14 @@ public class UpdateUserCommandHandler : ICommandHandler<UpdateUserCommand, Resul
                 Error.Validation("User.IsActiveAdminOnly", "Only an administrator can activate or deactivate an account"));
         }
 
+        // Spec 025, FR-025: everyone may change their own name; only an Admin changes an e-mail address.
+        if (!command.Caller.IsAdmin
+            && !string.Equals(user.Email.Value, command.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure<UpdateUserResponse>(
+                Error.Validation("User.EmailAdminOnly", "Only an administrator can change an e-mail address"));
+        }
+
         if (user.IsActive && !command.IsActive && await AdminGuard.WouldLeaveNoActiveAdminAsync(
                 user.Id, _userRepository, _roleRepository, _userRoleRepository, cancellationToken))
         {

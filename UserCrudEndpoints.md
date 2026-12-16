@@ -27,9 +27,13 @@ Src/Features/Users/
   "firstName": "John",
   "lastName": "Doe",
   "email": "john.doe@example.com",
-  "password": "SecurePass123!"
+  "password": "SecurePass123!",
+  "role": "PowerUser"
 }
 ```
+
+`role` is optional: `"User"` (default) or `"PowerUser"` (spec 025); anything else is 400. The new account must change
+the password the Admin chose at its first sign-in (`mustChangePassword: true`).
 
 **Response:** `201 Created`
 ```json
@@ -54,7 +58,7 @@ Src/Features/Users/
 - `409 Conflict` - Email already exists
 - `400 Bad Request` - Validation errors
 
-**Authentication:** Anonymous (can be changed to require admin role)
+**Authentication:** Admin only
 
 ---
 
@@ -179,7 +183,8 @@ GET /api/users?pageNumber=1&pageSize=10&isActive=true&search=john
 - `409 Conflict` - Email already exists
 - `400 Bad Request` - Validation errors
 
-**Authentication:** TODO - Users can update their own profile, admins can update any
+**Authentication:** Users can change their own name; a changed `email` from a non-Admin is 400
+`User.EmailAdminOnly` and nothing is saved (spec 025). Admins can update any account, e-mail included.
 
 ---
 
@@ -219,7 +224,7 @@ GET /api/users?pageNumber=1&pageSize=10&isActive=true&search=john
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `204 No Content`
 
 **Validation Rules:**
 - Current password: Required
@@ -230,7 +235,26 @@ GET /api/users?pageNumber=1&pageSize=10&isActive=true&search=john
 - `404 Not Found` - User not found
 - `400 Bad Request` - Invalid password or validation errors
 
-**Authentication:** TODO - Users can only change their own password
+**Authentication:** Users change their own password (current password required; clears `mustChangePassword`). An
+Admin sets another account's password without `currentPassword` (spec 025): the account must then change it at the
+next sign-in, its refresh tokens are revoked and its access tokens stop working at once. An Admin can't set another
+Admin's password: 403 `User.AdminPasswordReset`. A non-Admin targeting another account gets 404.
+
+---
+
+### 7. Grant / Revoke PowerUser
+**Endpoints:** `PUT /api/users/{id}/roles/power-user` and `DELETE /api/users/{id}/roles/power-user` (spec 025)
+
+**Description:** Give or take the PowerUser role: a PowerUser creates locations and sets up the ones they own.
+
+**Response:** `204 No Content` (also when nothing changed)
+
+**Error Responses:**
+- `404 Not Found` - User not found
+- `409 Conflict` - `User.OwnsLocations`: revoking from someone who owns a location and isn't an Admin (move or remove
+  the owner links first)
+
+**Authentication:** Admin only
 
 ---
 

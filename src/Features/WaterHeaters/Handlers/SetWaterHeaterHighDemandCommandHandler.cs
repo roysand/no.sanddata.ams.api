@@ -14,13 +14,14 @@ using Microsoft.Extensions.Logging;
 namespace Features.WaterHeaters.Handlers;
 
 /// <summary>
-/// Turns the heater's High Demand on or off for an Admin (spec 022). The role is checked by the endpoint. The
-/// location must exist, active or not, and have a heater. The switch is sent to OSO once, never retried (research R3).
-/// Then the state is read back once: a failed read-back still answers success, with no state (FR-004). Nothing is
+/// Turns the heater's High Demand on or off for an Admin (spec 022) or an owner of the location (spec 025). The role
+/// is checked by the endpoint, ownership here. The location must exist, active or not, and have a heater. The switch
+/// is sent to OSO once, never retried (research R3). Then the state is read back once: a failed read-back still answers success, with no state (FR-004). Nothing is
 /// stored (FR-010).
 /// </summary>
 public class SetWaterHeaterHighDemandCommandHandler(
     ILocationRepository<Location> locations,
+    IUserLocationRepository<UserLocation> links,
     IWaterHeaterRepository<WaterHeater> heaters,
     IWaterHeaterClient client,
     WaterHeaterStateCache cache,
@@ -32,10 +33,10 @@ public class SetWaterHeaterHighDemandCommandHandler(
     public async Task<Result<WaterHeaterHighDemandResponse>> Handle(
         SetWaterHeaterHighDemandCommand command, CancellationToken ct)
     {
-        if (await locations.GetByIdAsync(command.LocationId, ct) is null)
+        if (await WaterHeaterAccess.CheckAsync(
+                command.IsAdmin, command.ActingUserId, command.LocationId, locations, links, ct) is { } denied)
         {
-            return Result.Failure<WaterHeaterHighDemandResponse>(
-                Error.NotFound("Location.NotFound", "Location not found"));
+            return Result.Failure<WaterHeaterHighDemandResponse>(denied);
         }
 
         WaterHeater? heater = await heaters.GetByLocationAsync(command.LocationId, ct);

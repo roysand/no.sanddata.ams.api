@@ -189,23 +189,32 @@ public class MyHandler : IRequestHandler<MyRequest, Result<MyResponse>>
 
 ## Roles and First Admin
 
-The system has exactly two roles, seeded by a migration: **Admin** and **User**. Every user holds `User`;
-an Admin holds `Admin` as well, so Admin rights are a superset of User rights. Role names are constants in
-`Domain.Common.RoleNames`.
+The system has three roles, seeded by migrations: **User**, **PowerUser** (spec 025) and **Admin**. Roles add up:
+every account holds `User`, and `PowerUser` and `Admin` are extra rows on top. A PowerUser sets up the locations they
+own; an Admin can do everything. Admin does not imply PowerUser: an endpoint open to both lists both roles. Role names
+are constants in `Domain.Common.RoleNames`.
 
 ### Who may do what
 
-| Action | Not signed in | User | Admin |
-|---|---|---|---|
-| Sign in / refresh a token | allowed | allowed | allowed |
-| View, update, change password of **own** account | 401 | allowed | allowed |
-| Same actions on **another** account | 401 | **404** (looks like a missing account) | allowed |
-| List users, create user, delete user | 401 | 403 | allowed |
-| Grant / revoke Admin (`/api/users/{id}/roles/admin`) | 401 | 403 | allowed |
-| Link / unlink a user and a location, set the role (`/api/users/{id}/locations/{locationId}`) | 401 | 403 | allowed |
-| Read a location's data, usage, cost or a meter | 401 | only for locations the user is linked to, as owner **or viewer** (else 404) | same, an Admin has no bypass |
-| Edit a location's name, address and active flag (`PUT /api/locations/{id}`) | 401 | only an **owner** of it (viewers and strangers get 404) | uses `PUT /api/admin/locations/{id}` (all fields) |
-| Register a meter (`POST /api/meters`) or edit its comment (`PUT /api/meters/{id}`) | 401 | only an **owner** of the location (viewers get 404) | any location |
+| Action | Not signed in | User | PowerUser | Admin |
+|---|---|---|---|---|
+| Sign in / refresh a token | allowed | allowed | allowed | allowed |
+| View own account, change own name and password | 401 | allowed | allowed | allowed |
+| Change an e-mail address | 401 | 400 `User.EmailAdminOnly` | 400 `User.EmailAdminOnly` | allowed |
+| Same actions on **another** account | 401 | **404** (looks like a missing account) | **404** | allowed |
+| List users, create user (choosing User or PowerUser), delete user | 401 | 403 | 403 | allowed |
+| Grant / revoke Admin or PowerUser (`/api/users/{id}/roles/admin`, `/roles/power-user`) | 401 | 403 | 403 | allowed |
+| Link / unlink a user and a location, set the role (`/api/users/{id}/locations/{locationId}`) | 401 | 403 | 403 | allowed |
+| Read a location's data, usage, cost or a meter | 401 | only linked locations, as owner **or viewer** (else 404) | same | same, no bypass |
+| Create a location (`POST /api/locations`, the caller becomes its owner) | 401 | 403 | allowed | allowed |
+| Set up a location: name and address, zone and Norgespris, pricing, meters (add, comment, on/off), water heater, High Demand, EV charger flag, viewers | 401 | 403 | only an **owner** of it (a viewer gets 403, a stranger 404) | any location |
+
+A user-location link has a role, **Owner** or **Viewer**. A link made without a role is an owner link. A location
+always keeps at least one owner (409 `Location.LastOwner` when a change would remove the last one); it may have several.
+An owner must be a PowerUser or an Admin: linking a plain User as owner gives 409 `User.NotPowerUser`, and taking
+PowerUser (or Admin, without PowerUser) from someone who owns a location gives 409 `User.OwnsLocations`. Owners can
+never change the serial number or the sensor key, and only an Admin changes owner links; an owner adds and removes
+viewers by e-mail (`/api/locations/{id}/members`, `/viewers`).
 
 A user-location link has a role, **Owner** or **Viewer**. A link made without a role is an owner link. A location
 always keeps at least one owner (409 `Location.LastOwner` when a change would remove the last one); it may have several.
@@ -215,6 +224,23 @@ for them, and only an Admin can edit them.
 Other rules: a non-Admin cannot change their own `isActive`; changing your own password needs the current
 password, while an Admin resetting another account does not; the **last active Admin** can never be demoted,
 deactivated or deleted (409 `User.LastAdmin`).
+
+### Admin password reset and the password-change gate (spec 025)
+
+An account created by an Admin, and an account whose password an Admin sets (`PUT /api/users/{id}/password` without
+`currentPassword`), has `MustChangePassword`. An Admin can't set another Admin's password (403
+`User.AdminPasswordReset`). An Admin reset also ends the user's sessions at once: their refresh tokens are revoked,
+and `SessionsRevokedAt` is set to the reset time.
+
+- **Session check.** `SessionValidator` runs on every valid access token (`JwtBearerEvents.OnTokenValidated`). It
+  reads the user's `MustChangePassword` and `SessionsRevokedAt` by primary key. A token whose `iat` is before
+  `SessionsRevokedAt` gets 401 (log 1105 `SessionRevoked`). When a change is required it adds the claim
+  `pwd_change_required`.
+- **Gate.** `PasswordChangeGateMiddleware` (after `UseAuthorization`) lets a caller with that claim make only
+  `GET /api/auth/me`, `POST /api/auth/refresh` and `PUT /api/users/{own id}/password`. Everything else gets 403
+  `Auth.PasswordChangeRequired` (log 1104 with the route template, never the path).
+- **Client.** Login, refresh and `/api/auth/me` answer `mustChangePassword`. Once the user changes their own password
+  the flag is cleared and the same token works again; no new sign-in is needed.
 
 ### How roles reach the token
 
@@ -228,6 +254,7 @@ or deletion takes effect at the user's next sign-in or token refresh (tokens las
 ```csharp
 AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
 Roles(RoleNames.Admin);                       // admin-only: 401 without a token, 403 without the role
+Roles(RoleNames.PowerUser, RoleNames.Admin);  // setting up a location: then the handler checks the caller owns it
 // own-account endpoints: JWT only, then pass Caller.From(User) to the command/query and decide in the handler
 ```
 
@@ -690,14 +717,13 @@ await _userRoleRepository.Insert(userRole);
 await _userRoleRepository.SaveChangesAsync(cancellationToken);
 ```
 
-### Common Roles
+### The roles in use
 
-Suggested role structure:
-- **Admin** - Full system access
-- **Manager** - Manage users and locations
-- **User** - Standard user access
-- **ReadOnly** - View-only access
-- **ApiUser** - For API-only access
+- **User** - every account; sees the locations it is linked to.
+- **PowerUser** - also creates locations and sets up the ones it owns (spec 025).
+- **Admin** - full access.
+
+See [Roles and First Admin](#roles-and-first-admin).
 
 ## Security Checklist
 

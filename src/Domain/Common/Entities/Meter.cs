@@ -24,6 +24,9 @@ public class Meter : Entity
     /// <summary>The only thing about a registered meter that can be edited; device id and location are fixed.</summary>
     public void SetComment(string? comment) => Comment = comment;
 
+    /// <summary>An inactive meter's readings are refused (the repository only finds active meters).</summary>
+    public void SetActive(bool isActive) => IsActive = isActive;
+
     public void UpdateMeterIdentity(string? meterId, string? meterType)
     {
         MeterId ??= meterId;

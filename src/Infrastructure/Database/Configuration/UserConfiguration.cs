@@ -15,6 +15,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(100);
         builder.OwnsOne(u => u.Email, email => email.Property(e => e.Value).IsRequired().HasMaxLength(100).HasColumnName("Email")); // Email is a Value Object
         builder.Property(u => u.IsActive);
+        builder.Property(u => u.MustChangePassword).IsRequired().HasDefaultValue(false);
+        builder.Property(u => u.SessionsRevokedAt);
 
         builder.HasMany(u => u.Roles)
             .WithMany(r => r.Users)

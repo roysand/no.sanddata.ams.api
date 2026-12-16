@@ -112,6 +112,9 @@ public static class AddInfrastructureToDI
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };
+
+            // Spec 025: ends tokens issued before an Admin password reset, and marks a required password change.
+            options.Events = new JwtBearerEvents { OnTokenValidated = SessionValidator.OnTokenValidated };
         })
         .AddScheme<ApiKeyAuthenticationOptions, ApiKeyAuthenticationHandler>(
             ApiKeyAuthenticationOptions.DefaultScheme,
@@ -121,6 +124,7 @@ public static class AddInfrastructureToDI
 
         // Register JWT Token Service
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<ISessionStateReader, EfSessionStateReader>();
 
         // Register Password Hasher
         services.AddScoped<IPasswordHasher, PasswordHasher>();

@@ -10,6 +10,15 @@ namespace Features.Locations.Mappers;
 
 public static class LocationMapper
 {
+    /// <summary>A location's member as the members list shows it (spec 025): role in lower case.</summary>
+    public static LocationMemberResponse ToMember(LocationUserInfo member) =>
+        new(member.UserId, member.FirstName, member.LastName, member.Email, RoleText(member.Role));
+
+    public static LocationMemberResponse ToMember(User user, LocationRole role) =>
+        new(user.Id, user.FirstName, user.LastName, user.Email.Value, RoleText(role));
+
+    private static string RoleText(LocationRole role) => role == LocationRole.Owner ? "owner" : "viewer";
+
     public const string StatusActive = "Active";
     public const string StatusExpired = "Expired";
     public const string StatusDeactivated = "Deactivated";
@@ -27,7 +36,8 @@ public static class LocationMapper
 
     /// <summary>An owner's edit: name, address and the active flag only. The validator has already required the flag.</summary>
     public static UpdateOwnLocationCommand ToCommand(Guid actingUserId, UpdateOwnLocationRequest request) =>
-        new(actingUserId, request.Id, request.Name.Trim(), request.Address.Trim(), request.IsActive!.Value);
+        new(actingUserId, request.Id, request.Name.Trim(), request.Address.Trim(), request.IsActive!.Value,
+            request.Zone, request.HasNorgesPriceAgreement);
 
     public static CreateLocationCommand ToCommand(Guid actingUserId, CreateLocationRequest request) =>
         new(actingUserId, request.Name.Trim(), request.Address.Trim(), request.SerialNumber.Trim(), request.Zone,

@@ -21,6 +21,8 @@ public class UpdateOwnLocationEndpoint : Endpoint<UpdateOwnLocationRequest, Loca
         Tags("Locations");
         Description(b => b.WithTags("Locations"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
+        // Spec 025: changing a location is for PowerUsers (and Admins); a plain User only looks.
+        Roles(RoleNames.PowerUser, RoleNames.Admin);
         Summary(s =>
         {
             s.Summary = "Edit my location";
@@ -32,6 +34,7 @@ public class UpdateOwnLocationEndpoint : Endpoint<UpdateOwnLocationRequest, Loca
             s.Response(200, "Location updated");
             s.Response(400, "Invalid request");
             s.Response(401, "Not signed in");
+            s.Response(403, "PowerUser or Administrator role required");
             s.Response(404, "Location not found, or you do not own it");
         });
     }
@@ -53,4 +56,7 @@ public class UpdateOwnLocationEndpoint : Endpoint<UpdateOwnLocationRequest, Loca
 }
 
 /// <param name="IsActive">Required; a missing value is rejected rather than read as false.</param>
-public record UpdateOwnLocationRequest(Guid Id, string Name, string Address, bool? IsActive);
+/// <param name="Zone">NO1-NO5; null keeps the current zone (spec 025).</param>
+/// <param name="HasNorgesPriceAgreement">Null keeps the current value (spec 025).</param>
+public record UpdateOwnLocationRequest(
+    Guid Id, string Name, string Address, bool? IsActive, string? Zone = null, bool? HasNorgesPriceAgreement = null);

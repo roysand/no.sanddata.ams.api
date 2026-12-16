@@ -61,11 +61,18 @@ public class Location : Entity
         HasNorgesPriceAgreement = hasNorgesPriceAgreement;
     }
 
-    /// <summary>What an owner may change. Serial number, zone and the Norgespris agreement are administrator-only.</summary>
+    /// <summary>What an owner may change. The serial number stays administrator-only.</summary>
     public void UpdateDetails(string name, string address)
     {
         Name = name;
         Address = address;
+    }
+
+    /// <summary>An owner's price terms (spec 025): a null keeps the current value.</summary>
+    public void SetPriceTerms(string? zone, bool? hasNorgesPriceAgreement)
+    {
+        Zone = zone ?? Zone;
+        HasNorgesPriceAgreement = hasNorgesPriceAgreement ?? HasNorgesPriceAgreement;
     }
 
     public void SetActive(bool isActive) => IsActive = isActive;

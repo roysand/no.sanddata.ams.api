@@ -97,12 +97,54 @@ public class UpdateUserCommandHandlerTests
     [Fact]
     public async Task Handle_EmailTakenByAnotherUser_ReturnsConflict()
     {
-        User me = _fx.AddUser("me@example.com");
+        User admin = _fx.AddUser("admin@example.com", isAdmin: true);
+        User other = _fx.AddUser("other@example.com");
         _fx.AddUser("taken@example.com");
 
-        Result<UpdateUserResponse> result =
-            await _handler.Handle(Cmd(me, new Caller(me.Id, false), email: "taken@example.com"), CancellationToken.None);
+        Result<UpdateUserResponse> result = await _handler.Handle(
+            Cmd(other, new Caller(admin.Id, true), email: "taken@example.com"), CancellationToken.None);
 
         Assert.Equal("User.EmailExists", result.Error.Code);
+    }
+
+    // ---- spec 025 ---------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task NonAdmin_ChangingTheirEmail_IsRejectedAndNothingIsSaved()
+    {
+        User me = _fx.AddUser("me@example.com");
+
+        Result<UpdateUserResponse> result = await _handler.Handle(
+            Cmd(me, new Caller(me.Id, false), email: "new@example.com"), CancellationToken.None);
+
+        Assert.Equal("User.EmailAdminOnly", result.Error.Code);
+        Assert.Equal("me@example.com", me.Email.Value);
+        Assert.NotEqual("New", me.FirstName);
+        await _fx.UserRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task NonAdmin_SendingTheSameEmail_SavesTheName()
+    {
+        User me = _fx.AddUser("me@example.com");
+
+        Result<UpdateUserResponse> result = await _handler.Handle(
+            Cmd(me, new Caller(me.Id, false), email: " Me@Example.com"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("New", me.FirstName);
+    }
+
+    [Fact]
+    public async Task Admin_MayChangeAnyEmail()
+    {
+        User admin = _fx.AddUser("admin@example.com", isAdmin: true);
+        User other = _fx.AddUser("other@example.com");
+
+        Result<UpdateUserResponse> result = await _handler.Handle(
+            Cmd(other, new Caller(admin.Id, true), email: "renamed@example.com"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("renamed@example.com", other.Email.Value);
     }
 }

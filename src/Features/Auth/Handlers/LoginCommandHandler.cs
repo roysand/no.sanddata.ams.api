@@ -84,7 +84,8 @@ public class LoginCommandHandler : ICommandHandler<LoginCommand, Result<LoginRes
             user.Email.Value,
             roles,
             accessTokenExpiry,
-            refreshTokenExpiry
+            refreshTokenExpiry,
+            user.MustChangePassword
         ));
     }
 }

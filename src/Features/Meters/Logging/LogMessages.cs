@@ -20,6 +20,15 @@ internal static class LogMessages
             new EventId(1407, nameof(ReaderCommentUpdated)),
             "Reader {MeterId} at location {LocationId} had its comment updated by {ActingUserId}");
 
+    private static readonly Action<ILogger, Guid, Guid, bool, Guid, Exception?> _readerActiveChanged =
+        LoggerMessage.Define<Guid, Guid, bool, Guid>(
+            LogLevel.Information,
+            new EventId(1411, nameof(ReaderActiveChanged)),
+            "Reader {MeterId} at location {LocationId} set active {IsActive} by {ActingUserId}");
+
+    public static void ReaderActiveChanged(ILogger logger, Guid meterId, Guid locationId, bool isActive, Guid actingUserId)
+        => _readerActiveChanged(logger, meterId, locationId, isActive, actingUserId, null);
+
     public static void ReaderCommentUpdated(ILogger logger, Guid meterId, Guid locationId, Guid actingUserId)
         => _readerCommentUpdated(logger, meterId, locationId, actingUserId, null);
 

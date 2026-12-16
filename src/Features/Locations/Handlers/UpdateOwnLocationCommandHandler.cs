@@ -33,6 +33,7 @@ public class UpdateOwnLocationCommandHandler(
         bool activeChanged = location.IsActive != command.IsActive;
 
         location.UpdateDetails(command.Name, command.Address);
+        location.SetPriceTerms(command.Zone, command.HasNorgesPriceAgreement);
         location.SetActive(command.IsActive);
         await locationRepository.SaveChangesAsync(ct);
 

@@ -107,11 +107,10 @@ public class UpdateOwnLocationCommandHandlerTests
     [Fact]
     public void Command_HasNoMemberThatCouldCarryASystemField()
     {
+        // Zone and the Norgespris agreement became the owner's in spec 025; the serial number and key did not.
         string[] names = typeof(UpdateOwnLocationCommand).GetProperties().Select(p => p.Name).ToArray();
 
         Assert.DoesNotContain("SerialNumber", names);
-        Assert.DoesNotContain("Zone", names);
-        Assert.DoesNotContain("HasNorgesPriceAgreement", names);
         Assert.DoesNotContain(names, n => n.Contains("Key", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -125,5 +124,31 @@ public class UpdateOwnLocationCommandHandlerTests
         Result<LocationSummaryResponse> result = await _handler.Handle(Command(), CancellationToken.None);
 
         Assert.True(result.Value.HasWaterHeater);
+    }
+
+    [Fact]
+    public async Task Handle_OwnerWithZoneAndNorgespris_SavesBoth()
+    {
+        Owns(true);
+
+        Result<LocationSummaryResponse> result = await _handler.Handle(
+            new UpdateOwnLocationCommand(_userId, _location.Id, "Home", "Addr", true, "NO1", false),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("NO1", _location.Zone);
+        Assert.False(_location.HasNorgesPriceAgreement);
+        Assert.Equal("NO1", result.Value.Zone);
+    }
+
+    [Fact]
+    public async Task Handle_OwnerWithoutZoneOrNorgespris_KeepsThem()
+    {
+        Owns(true);
+
+        await _handler.Handle(Command(), CancellationToken.None);
+
+        Assert.Equal("NO3", _location.Zone);
+        Assert.True(_location.HasNorgesPriceAgreement);
     }
 }

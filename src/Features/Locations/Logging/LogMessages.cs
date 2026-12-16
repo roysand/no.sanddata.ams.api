@@ -48,6 +48,24 @@ internal static class LogMessages
             new EventId(1405, nameof(KeyActiveChanged)),
             "Sensor key of location {LocationId} active set to {IsActive} by {ActingUserId}");
 
+    private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> _viewerAdded =
+        LoggerMessage.Define<Guid, Guid, Guid>(
+            LogLevel.Information,
+            new EventId(1409, nameof(ViewerAdded)),
+            "User {UserId} added as viewer of location {LocationId} by {ActingUserId}");
+
+    private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> _viewerRemoved =
+        LoggerMessage.Define<Guid, Guid, Guid>(
+            LogLevel.Information,
+            new EventId(1410, nameof(ViewerRemoved)),
+            "Viewer {UserId} removed from location {LocationId} by {ActingUserId}");
+
+    public static void ViewerAdded(ILogger logger, Guid locationId, Guid userId, Guid actingUserId)
+        => _viewerAdded(logger, userId, locationId, actingUserId, null);
+
+    public static void ViewerRemoved(ILogger logger, Guid locationId, Guid userId, Guid actingUserId)
+        => _viewerRemoved(logger, userId, locationId, actingUserId, null);
+
     public static void KeyRemindersListed(ILogger logger, Guid actingUserId, int count)
         => _keyRemindersListed(logger, actingUserId, count, null);
 

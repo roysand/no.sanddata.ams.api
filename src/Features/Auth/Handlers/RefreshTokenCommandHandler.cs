@@ -76,7 +76,8 @@ public class RefreshTokenCommandHandler : ICommandHandler<RefreshTokenCommand, R
             newAccessToken,
             newRefreshToken,
             accessTokenExpiry,
-            refreshTokenExpiry
+            refreshTokenExpiry,
+            user.MustChangePassword
         ));
     }
 }

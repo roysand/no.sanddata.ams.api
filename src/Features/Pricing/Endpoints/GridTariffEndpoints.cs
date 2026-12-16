@@ -21,21 +21,26 @@ public class ListGridTariffsEndpoint : EndpointWithoutRequest<IReadOnlyList<Grid
 
     public ListGridTariffsEndpoint(IDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>
+    /// True: <c>GET /api/grid-tariffs</c>, so a PowerUser can choose a tariff for their location (spec 025).
+    /// </summary>
+    protected virtual bool OwnerRoute => false;
+
     public override void Configure()
     {
-        Get("/api/admin/grid-tariffs");
+        Get(OwnerRoute ? "/api/grid-tariffs" : "/api/admin/grid-tariffs");
         Tags("Pricing");
         Description(b => b.WithTags("Pricing"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
-        Roles(RoleNames.Admin);
+        Roles(OwnerRoute ? [RoleNames.PowerUser, RoleNames.Admin] : [RoleNames.Admin]);
         Summary(s =>
         {
-            s.Summary = "List the grid tariffs with their rates (admin)";
+            s.Summary = "List the grid tariffs with their rates " + (OwnerRoute ? "(PowerUser or admin)" : "(admin)");
             s.Description = "Every tariff with its day rate and night and weekend rate per start date, oldest first, in NOK " +
                              "per kWh excluding taxes and VAT. Status is Superseded, InEffect (one per tariff) or Upcoming.";
             s.Response(200, "Tariffs retrieved successfully");
             s.Response(401, "Not signed in");
-            s.Response(403, "Administrator role required");
+            s.Response(403, OwnerRoute ? "PowerUser or Administrator role required" : "Administrator role required");
         });
     }
 
@@ -192,4 +197,10 @@ public class DeleteGridTariffRateEndpoint : EndpointWithoutRequest
 
         HttpContext.Response.StatusCode = 204;
     }
+}
+
+/// <summary>Spec 025: the grid tariffs for a PowerUser choosing one; changing them stays Admin only.</summary>
+public sealed class ListGridTariffsForOwnersEndpoint(IDispatcher dispatcher) : ListGridTariffsEndpoint(dispatcher)
+{
+    protected override bool OwnerRoute => true;
 }

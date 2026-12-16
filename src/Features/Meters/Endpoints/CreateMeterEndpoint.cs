@@ -21,6 +21,8 @@ public class CreateMeterEndpoint : Endpoint<CreateMeterRequest, MeterResponse>
         Tags("Meters");
         Description(b => b.WithTags("Meters"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
+        // Spec 025: changing a location is for PowerUsers (and Admins); a plain User only looks.
+        Roles(RoleNames.PowerUser, RoleNames.Admin);
         Summary(s =>
         {
             s.Summary = "Register a reader";
@@ -28,6 +30,7 @@ public class CreateMeterEndpoint : Endpoint<CreateMeterRequest, MeterResponse>
             s.ExampleRequest = new CreateMeterRequest(Guid.NewGuid(), "58:CF:79:9C:93:AE", "Main building");
             s.Response(200, "Reader registered successfully");
             s.Response(401, "Not signed in");
+            s.Response(403, "PowerUser or Administrator role required");
             s.Response(404, "Location not found, or you do not own it");
             s.Response(409, "Reader already registered at this location");
         });

@@ -12,6 +12,7 @@ internal sealed class UserFixture
 {
     public Role AdminRole { get; } = new(Guid.NewGuid(), RoleNames.Admin, "Admin", true);
     public Role UserRole { get; } = new(Guid.NewGuid(), RoleNames.User, "User", true);
+    public Role PowerUserRole { get; } = new(Guid.NewGuid(), RoleNames.PowerUser, "PowerUser", true);
     public List<User> Users { get; } = [];
     public List<UserRole> UserRoles { get; } = [];
     public List<User> Deleted { get; } = [];
@@ -31,9 +32,9 @@ internal sealed class UserFixture
 
         RoleRepository.FindAsync(Arg.Any<Expression<Func<Role, bool>>>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(call => Task.FromResult<IEnumerable<Role?>>(
-                new[] { AdminRole, UserRole }.Where(call.Arg<Expression<Func<Role, bool>>>().Compile()).Cast<Role?>().ToList()));
+                new[] { AdminRole, UserRole, PowerUserRole }.Where(call.Arg<Expression<Func<Role, bool>>>().Compile()).Cast<Role?>().ToList()));
         RoleRepository.AllAsync(Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IEnumerable<Role?>>([AdminRole, UserRole]));
+            .Returns(Task.FromResult<IEnumerable<Role?>>([AdminRole, UserRole, PowerUserRole]));
 
         UserRoleRepository.FindAsync(Arg.Any<Expression<Func<UserRole, bool>>>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(call => Task.FromResult<IEnumerable<UserRole?>>(
@@ -44,7 +45,7 @@ internal sealed class UserFixture
         UserRoleRepository.Delete(Arg.Do<UserRole>(ur => UserRoles.Remove(ur)));
     }
 
-    public User AddUser(string email, bool isActive = true, bool isAdmin = false)
+    public User AddUser(string email, bool isActive = true, bool isAdmin = false, bool isPowerUser = false)
     {
         var user = new User(Guid.NewGuid(), "First", "Last", "hash", EmailAddress.Create(email).Value, isActive);
         Users.Add(user);
@@ -54,8 +55,15 @@ internal sealed class UserFixture
             UserRoles.Add(new UserRole(user.Id, AdminRole.Id, DateTime.UtcNow));
         }
 
+        if (isPowerUser)
+        {
+            UserRoles.Add(new UserRole(user.Id, PowerUserRole.Id, DateTime.UtcNow));
+        }
+
         return user;
     }
+
+    public bool IsPowerUser(User user) => UserRoles.Any(ur => ur.UserId == user.Id && ur.RoleId == PowerUserRole.Id);
 
     public bool IsAdmin(User user) => UserRoles.Any(ur => ur.UserId == user.Id && ur.RoleId == AdminRole.Id);
 }

@@ -122,6 +122,7 @@ public class SetIncludeEvChargerEndpoint : Endpoint<SetIncludeEvChargerRequest, 
         Tags("EvCharger");
         Description(b => b.WithTags("EvCharger"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
+        Roles(RoleNames.PowerUser, RoleNames.Admin);
         Summary(s =>
         {
             s.Summary = "Count the EV charger with the house, or not (the checkbox)";
@@ -132,7 +133,7 @@ public class SetIncludeEvChargerEndpoint : Endpoint<SetIncludeEvChargerRequest, 
             s.Response(400, "include missing, or turning it on with no charger ever connected " +
                             "(EvCharger.NotConnected)");
             s.Response(401, "Not signed in");
-            s.Response(403, "A viewer of the location (EvCharger.Forbidden)");
+            s.Response(403, "A viewer of the location (EvCharger.Forbidden), or not a PowerUser or Administrator");
             s.Response(404, "Location not found");
         });
     }

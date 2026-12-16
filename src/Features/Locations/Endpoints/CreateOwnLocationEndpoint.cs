@@ -21,6 +21,8 @@ public class CreateOwnLocationEndpoint : Endpoint<CreateLocationRequest, Created
         Tags("Locations");
         Description(b => b.WithTags("Locations"));
         AuthSchemes(JwtBearerDefaults.AuthenticationScheme);
+        // Spec 025: changing a location is for PowerUsers (and Admins); a plain User only looks.
+        Roles(RoleNames.PowerUser, RoleNames.Admin);
         Summary(s =>
         {
             s.Summary = "Create my own location and its sensor key";
@@ -30,6 +32,7 @@ public class CreateOwnLocationEndpoint : Endpoint<CreateLocationRequest, Created
             s.Response(201, "Location created and linked to the caller; the response contains the key, shown once");
             s.Response(400, "Invalid request (for example a zone other than NO1-NO5)");
             s.Response(401, "Not signed in");
+            s.Response(403, "PowerUser or Administrator role required");
             s.Response(409, "Another location already uses this serial number, or you already have the maximum of 4 locations (ask an administrator)");
         });
     }

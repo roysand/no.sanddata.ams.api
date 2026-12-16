@@ -18,6 +18,7 @@ public class AdminRoleHandlerTests
         _grant = new GrantAdminCommandHandler(_fx.UserRepository, _fx.RoleRepository, _fx.UserRoleRepository,
             Substitute.For<ILogger<GrantAdminCommandHandler>>());
         _revoke = new RevokeAdminCommandHandler(_fx.UserRepository, _fx.RoleRepository, _fx.UserRoleRepository,
+            Substitute.For<Application.Common.Interfaces.Repositories.IUserLocationRepository<UserLocation>>(),
             Substitute.For<ILogger<RevokeAdminCommandHandler>>());
         _fx.UserRepository.ExistsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(_fx.Users.Any(call.Arg<System.Linq.Expressions.Expression<Func<User, bool>>>().Compile())));

@@ -58,6 +58,8 @@ public static class WaterHeaterErrors
         "WaterHeater.KeyUnreadable", "The stored OSO key cannot be read; an Admin must reconnect the water heater");
     public static readonly Error EncryptionNotConfigured = Error.Problem(
         "WaterHeater.EncryptionNotConfigured", "Water heaters cannot be connected: the server has no encryption key set");
+    public static readonly Error Forbidden = Error.Failure(
+        "WaterHeater.Forbidden", "Only an owner of the location or an Admin may change this");
     public static readonly Error NotConnected = Error.NotFound(
         "WaterHeater.NotConnected", "No water heater is connected to this location");
     public static readonly Error KeyExpiryOutOfRange = Error.Validation(
