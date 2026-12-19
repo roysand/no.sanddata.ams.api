@@ -41,6 +41,15 @@ internal static class LogMessages
             new EventId(1505, nameof(NorgesPrisStatusQueried)),
             "Norgespris status queried by {UserId}: {Count} locations");
 
+    private static readonly Action<ILogger, Guid, Guid, string, Exception?> _invoiceExported =
+        LoggerMessage.Define<Guid, Guid, string>(
+            LogLevel.Information,
+            new EventId(1506, nameof(InvoiceExported)),
+            "Invoice workbook exported by {UserId} for location {LocationId}, month {Month}");
+
+    public static void InvoiceExported(ILogger logger, Guid userId, Guid locationId, string month)
+        => _invoiceExported(logger, userId, locationId, month, null);
+
     public static void NorgesPrisStatusQueried(ILogger logger, Guid userId, int count)
         => _norgesPrisStatusQueried(logger, userId, count, null);
 
