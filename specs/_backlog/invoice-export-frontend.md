@@ -1,7 +1,7 @@
 # Backlog: "Download invoice" button for the month's bill (frontend)
 
-Status: the API side is built (spec `specs/026-excel-invoice-export`), not yet merged or deployed. Update this line
-when it is. Remove this note once the frontend's spec has taken it up.
+Status: the API side is built, merged and deployed (spec `specs/026-excel-invoice-export`, PR #102, 2026-12-19).
+Roy's check of a real download in Excel is still open. Remove this note once the frontend's spec has taken it up.
 
 ## For the frontend
 

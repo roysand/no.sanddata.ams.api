@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft
+**Status**: Built and deployed 2026-12-19 (PR #102); manual checks on real data open (tasks.md T028)
 
 **Input**: Roy asked for an Excel export from the frontend. After narrowing it down: a nice invoice-style workbook for
 a location and month, with a bar chart of the money spent (not kWh), one colour per type (house, water heater, car),
