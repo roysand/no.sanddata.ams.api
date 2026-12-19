@@ -158,10 +158,20 @@ equal the summary lines.
 - [X] T026 [P] Document the endpoint: a short section in `DevelopmentGuide.md` or the existing bill docs (where the
   bill endpoint is described, find it with grep), and the backlog note `specs/_backlog/invoice-export-frontend.md`
   for the frontend (fetch with the bearer token and save the blob; CORS must expose `Content-Disposition` if used).
+  _Done in part: only the backlog note was written. No bill endpoint is documented in `DevelopmentGuide.md` or the
+  other root guides, so there was no section to extend; the endpoint's Scalar summary and `contracts/endpoints.md`
+  are its documentation._
 - [X] T027 `dotnet format`, then `dotnet build`, `dotnet test`: all green with no new warnings.
 - [ ] T028 Roy's manual checks from quickstart.md, on a running API: step 1 on a finished month (**including the
   house-slice check from research.md R3: house + heater = `total.soFar`**), step 2 in Excel and LibreOffice, step 4 on
   Hjemme, step 6 on the current month. If R3 fails, fix the house slice before merging.
+  _Open. The merge and deploy went ahead first (T029), so this is now checked on production: if R3 fails, fix the
+  house slice in `InvoiceMapper` with a follow-up PR. A local run on made-up seeded data (since removed) gave
+  house + heater = `total.soFar` and plausible per-kWh prices, but that is not a check against a real invoice._
+- [X] T029 Merge and deploy. PR #102 merged to `main` on 2026-12-19 (merge commit `7448ff9`) with the PR check
+  "Build, test & format" green. The push to `main` ran `docker-publish.yml` (run 50542497248): image built and
+  pushed, deployed to Hetzner, success. No migration. Production answers: `GET /api/electricity-cost/bill/export`
+  gives 401 without a token (a made-up route next to it gives 404).
 
 ---
 
