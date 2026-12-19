@@ -115,4 +115,13 @@ public class ValidatorTests
     [Fact]
     public void PriceAverages_ALongRangeByMonth_IsNotLimitedTo400Days() =>
         Assert.True(PriceAverages("2025-01-01", "2026-12-31", "month").IsValid);
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("2026-11", true)]
+    [InlineData("2026-13", false)]
+    [InlineData("November", false)]
+    public void InvoiceExport_Month_IsYearAndMonth(string? month, bool valid) =>
+        Assert.Equal(valid, new GetInvoiceExportValidator()
+            .Validate(new GetInvoiceExportRequest(Guid.NewGuid(), month)).IsValid);
 }
