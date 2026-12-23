@@ -158,16 +158,9 @@ public class CostCalculator(
             return null;
         }
 
-        // An exempt location does not need the value it is exempt from; the Enova fee applies everywhere.
         PriceRateBook book = await GetBookAsync(ct);
-        decimal? electricityTax = location.ElectricityTaxExempt
-            ? 0m
-            : book.ValueFor(PriceRateKind.ElectricityTax, hourStartUtc);
-        decimal? enovaFee = book.ValueFor(PriceRateKind.EnovaFee, hourStartUtc);
-        decimal? vat = location.VatExempt ? 0m : book.ValueFor(PriceRateKind.Vat, hourStartUtc);
-        if (electricityTax is null || enovaFee is null || vat is null)
+        if (TaxesAndVat(book, location, hourStartUtc) is not var (electricityTax, enovaFee, vat))
         {
-            // A gap in the national data must never be hidden as a zero.
             return null;
         }
 
@@ -176,9 +169,27 @@ public class CostCalculator(
             energy.Value,
             location.SupplierMarkupPerKwh,
             GridRate(book, location, hourStartUtc),
-            electricityTax.Value,
-            enovaFee.Value,
-            vat.Value);
+            electricityTax,
+            enovaFee,
+            vat);
+    }
+
+    /// <summary>
+    /// The electricity tax, the Enova fee and the VAT of the hour. An exempt location does not need the value it is
+    /// exempt from; the Enova fee applies everywhere. Null when a value is missing: a gap in the national data must
+    /// never be hidden as a zero.
+    /// </summary>
+    private static (decimal ElectricityTax, decimal EnovaFee, decimal Vat)? TaxesAndVat(
+        PriceRateBook book, Location location, DateTime hourStartUtc)
+    {
+        decimal? electricityTax = location.ElectricityTaxExempt
+            ? 0m
+            : book.ValueFor(PriceRateKind.ElectricityTax, hourStartUtc);
+        decimal? enovaFee = book.ValueFor(PriceRateKind.EnovaFee, hourStartUtc);
+        decimal? vat = location.VatExempt ? 0m : book.ValueFor(PriceRateKind.Vat, hourStartUtc);
+        return electricityTax is null || enovaFee is null || vat is null
+            ? null
+            : (electricityTax.Value, enovaFee.Value, vat.Value);
     }
 
     /// <summary>
@@ -236,6 +247,25 @@ public class CostCalculator(
         decimal? rate = await GetNorgesPrisEnergyAsync(instantUtc, ct);
         decimal? vat = await VatAsync(location, instantUtc, ct);
         return rate * (1m + vat);
+    }
+
+    /// <summary>
+    /// What a kWh costs a car on its own agreement (spec 027): the Norgespris rate in effect at the instant plus the
+    /// grid owner's per-kWh charges (the grid energy charge of the hour, the electricity tax and the Enova fee), with
+    /// VAT, as the one price formula combines them. No supplier markup, no capacity charge, no monthly fees. Null when
+    /// any part is missing, the grid rate included: the price is never worked out without the grid part.
+    /// </summary>
+    public async Task<decimal?> NorgesPrisPriceWithGridAsync(Location location, DateTime instantUtc, CancellationToken ct)
+    {
+        decimal? rate = await GetNorgesPrisEnergyAsync(instantUtc, ct);
+        PriceRateBook book = await GetBookAsync(ct);
+        if (rate is null || GridRate(book, location, instantUtc) is not { } grid
+            || TaxesAndVat(book, location, instantUtc) is not var (electricityTax, enovaFee, vat))
+        {
+            return null;
+        }
+
+        return PriceCalculation.Calculate(rate.Value, 0m, grid, electricityTax, enovaFee, vat).Total;
     }
 
     /// <summary>

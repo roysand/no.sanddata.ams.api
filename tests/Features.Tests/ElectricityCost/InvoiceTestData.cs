@@ -41,5 +41,5 @@ internal static class InvoiceTestData
     public static EvChargerBillResponse Car(bool included, decimal? cost = 50m) =>
         new(30m, false, included, 0, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
             new DateTime(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc), cost,
-            included ? "HousePrice" : "NorgesPrisPrice");
+            included ? "HousePrice" : "NorgesPrisWithGrid");
 }
