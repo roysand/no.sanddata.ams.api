@@ -34,3 +34,7 @@ Access and every other field are unchanged (spec 010, spec 016).
 - **The bill's sums:** `cost` is added to no line, part, `total` or `projection`. Those are the house's, unchanged.
 - **No charging in the month:** `evCharger` is null, as before.
 - **The setting:** the current setting prices the whole month, past months too, as `included` already does.
+
+> **Since spec 028 (2026-12-23)** the car part of the hourly, daily and current-hour figures carries the same cost too:
+> `evCharger.cost` per hour and per day (NOK incl. VAT, null when it cannot be priced). The bill's `evCharger.cost` is the
+> sum of those hours' costs. See `specs/028-car-cost-per-hour/contracts/endpoints.md`.

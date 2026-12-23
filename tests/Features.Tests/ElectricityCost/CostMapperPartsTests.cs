@@ -119,4 +119,41 @@ public class CostMapperPartsTests
             Assert.Contains($"\"{name}\"", json);
         }
     }
+
+    // ---- Spec 028: the car part's cost in the hourly and daily JSON -------------------------------------------------------
+
+    [Theory]
+    [InlineData("4.30", "4.30")]
+    [InlineData(null, "null")]
+    public async Task TheHourlyJson_HasTheCarsCost_OrNull(string? cost, string expected)
+    {
+        decimal? value = cost is null ? null : decimal.Parse(cost, System.Globalization.CultureInfo.InvariantCulture);
+        HourlyCostItemResponse item = CostMapper.ToHourlyResponse(HourOf(2m, Rate(1.00m, 0.02m, 0.30m, 2m), null))
+            with
+        { EvCharger = new EvChargerHourResponse(4.4m, false, false, value) };
+        await using EndpointHost host = await EndpointHost.StartAsync(dispatcher =>
+            dispatcher
+                .Send(Arg.Any<GetHourlyCostQuery>(), Arg.Any<CancellationToken>())
+                .Returns(Result.Success(new PagedHourlyCostResponse([item], 1, 500, 1))));
+
+        string json = await host.Client.GetStringAsync($"/api/electricity-cost/hourly?locationId={Guid.NewGuid()}");
+
+        Assert.Contains($"\"evCharger\":{{\"kwh\":4.4,\"estimated\":false,\"included\":false,\"cost\":{expected}}}", json);
+    }
+
+    [Fact]
+    public async Task TheDailyJson_HasTheCarsCostAfterTheHoursWithoutAMeterReading()
+    {
+        DailyCostItemResponse day = CostMapper.ToDailyResponse(new DateOnly(2026, 12, 2), [HourOf(2m, Rate(1.00m, 0.02m, 0.30m, 2m), null)])
+            with
+        { EvCharger = new EvChargerDayResponse(12.6m, false, false, 1, 12.31m) };
+        await using EndpointHost host = await EndpointHost.StartAsync(dispatcher =>
+            dispatcher
+                .Send(Arg.Any<GetDailyCostQuery>(), Arg.Any<CancellationToken>())
+                .Returns(Result.Success(new DailyCostResponse([day]))));
+
+        string json = await host.Client.GetStringAsync($"/api/electricity-cost/daily?locationId={Guid.NewGuid()}");
+
+        Assert.Contains("\"hoursWithoutMeterReading\":1,\"cost\":12.31}", json);
+    }
 }

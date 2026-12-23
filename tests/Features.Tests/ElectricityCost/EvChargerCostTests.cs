@@ -84,7 +84,8 @@ public class EvChargerCostTests
 
         Assert.Equal(1.5m, items[0].ConsumptionKwh);
         Assert.Equal(4.7m, items[0].TotalKwh);
-        Assert.Equal(new EvChargerHourResponse(3.2m, false, true), items[0].EvCharger);
+        // Spot terms with every rate at zero: 1.00 kr per kWh, so the cost is the kWh (spec 028).
+        Assert.Equal(new EvChargerHourResponse(3.2m, false, true, 3.2m), items[0].EvCharger);
         Assert.Null(items[1].EvCharger);
         Assert.Equal(2m, items[1].TotalKwh);
     }
@@ -143,7 +144,7 @@ public class EvChargerCostTests
         DailyCostItemResponse day = Assert.Single(await Daily());
 
         Assert.Equal(2m, day.ConsumptionKwh);
-        Assert.Equal(new EvChargerDayResponse(7m, true, true, 1), day.EvCharger);
+        Assert.Equal(new EvChargerDayResponse(7m, true, true, 1, 7m), day.EvCharger);
         Assert.Equal(9m, day.TotalKwh);
     }
 
@@ -189,7 +190,7 @@ public class EvChargerCostTests
 
         Assert.Equal(2m, result.Value.ConsumptionKwhSoFar);
         Assert.Equal(3.25m, result.Value.TotalKwhSoFar);
-        Assert.Equal(new EvChargerHourResponse(1.25m, false, true), result.Value.EvCharger);
+        Assert.Equal(new EvChargerHourResponse(1.25m, false, true, 1.25m), result.Value.EvCharger);
         Assert.Equal(2m, result.Value.Actual!.CostSoFar);
     }
 }

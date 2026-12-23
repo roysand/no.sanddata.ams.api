@@ -18,3 +18,6 @@ is added, removed or renamed. Spec 019's contract applies for everything else.
   "firstHour": "2026-11-01T06:00:00Z", "lastHour": "2026-11-20T21:00:00Z", "cost": 150.20,
   "pricedAt": "NorgesPrisWithGrid" }
 ```
+
+> **Since spec 028** the hourly, daily and current-hour figures carry the same price per hour as `evCharger.cost` (see
+> `specs/028-car-cost-per-hour/contracts/endpoints.md`).

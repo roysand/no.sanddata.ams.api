@@ -133,6 +133,22 @@ public class HourlyCostProvider(
             .Select(e => EvChargerShare.ForHour(e, included))
             .ToList();
 
+        if (withEvCharger && chargerHours.Count > 0)
+        {
+            // What the car's hours cost (spec 028), by the one price the bill uses, so a month's days add up to the bill.
+            IReadOnlyDictionary<DateTime, decimal> houseKwh = rows
+                .GroupBy(r => r.BucketStart)
+                .ToDictionary(g => g.Key, g => g.Sum(r => r.ConsumptionKwh));
+            IReadOnlyDictionary<DateTime, decimal?> carCosts = await EvChargerCost.PriceHoursAsync(
+                location, houseKwh, chargerHours, fromUtc, costCalculator, ct);
+            result = result
+                .Select(h => h.EvCharger is { } part ? h with { EvCharger = part with { Cost = carCosts.GetValueOrDefault(h.HourStart) } } : h)
+                .ToList();
+            unmatched = unmatched
+                .Select(part => part with { Cost = carCosts.GetValueOrDefault(part.HourStartUtc) })
+                .ToList();
+        }
+
         return new HourlyCosts(result, unmatched);
     }
 
