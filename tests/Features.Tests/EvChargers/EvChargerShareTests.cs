@@ -30,6 +30,34 @@ public class EvChargerShareTests
         Assert.Equal(1, total.HoursWithoutMeterReading);
     }
 
+    // ---- Spec 028: the cost of the parts -------------------------------------------------------------------------------
+
+    private static EvChargerHour Priced(int offset, decimal kwh, decimal? cost) => Hour(offset, kwh) with { Cost = cost };
+
+    [Fact]
+    public void Sum_AddsTheCosts_IncludingTheHoursWithoutAMeterReading()
+    {
+        EvChargerTotal? total = EvChargerShare.Sum(
+            [Priced(0, 4m, 3.50m), null, Priced(1, 2m, 1.25m)], [Priced(3, 1m, 0.75m)]);
+
+        Assert.Equal(5.50m, total!.Cost);
+    }
+
+    [Fact]
+    public void Sum_HasNoCost_WhenAnyHourHasNone_NeverAPartialSum()
+    {
+        Assert.Null(EvChargerShare.Sum([Priced(0, 4m, 3.50m), Priced(1, 2m, null)], [])!.Cost);
+        Assert.Null(EvChargerShare.Sum([Priced(0, 4m, 3.50m)], [Priced(3, 1m, null)])!.Cost);
+    }
+
+    [Fact]
+    public void Sum_OfHoursWithoutACost_HasNoCost() =>
+        Assert.Null(EvChargerShare.Sum([Hour(0, 4m)], [])!.Cost);
+
+    [Fact]
+    public void ACostOfZero_IsACost_NotNoCost() =>
+        Assert.Equal(0m, EvChargerShare.Sum([Priced(0, 0m, 0m)], [])!.Cost);
+
     [Theory]
     [InlineData(true, 4.5)]
     [InlineData(false, 1.5)]

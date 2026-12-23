@@ -40,11 +40,12 @@ public static class CostMapper
             EvChargerShare.TotalKwh(kwh, charger),
             charger is null
                 ? null
-                : new EvChargerDayResponse(charger.Kwh, charger.Estimated, charger.Included, charger.HoursWithoutMeterReading));
+                : new EvChargerDayResponse(
+                    charger.Kwh, charger.Estimated, charger.Included, charger.HoursWithoutMeterReading, charger.Cost));
     }
 
     private static EvChargerHourResponse? ToEvCharger(EvChargerHour? part) =>
-        part is null ? null : new EvChargerHourResponse(part.Kwh, part.Estimated, part.Included);
+        part is null ? null : new EvChargerHourResponse(part.Kwh, part.Estimated, part.Included, part.Cost);
 
     private static WaterHeaterHourResponse? ToWaterHeater(WaterHeaterHour? part) =>
         part is null ? null : new WaterHeaterHourResponse(part.Kwh, part.Cost, part.SampledMinutes, part.Capped);

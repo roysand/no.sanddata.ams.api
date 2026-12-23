@@ -55,9 +55,14 @@ public class GetCurrentHourCostQueryHandler(
             ? null
             : (await chargingSessions.GetHourlyEnergyAsync(location.Id, hourStart, hourStart.AddHours(1), ct))
                 .SingleOrDefault();
+        // What the hour's car kWh cost so far (spec 028): after the house's kWh of the hour, as on the bill.
         EvChargerHour? chargerPart = charger is null
             ? null
-            : EvChargerShare.ForHour(charger, location.IncludeEvChargerInTotals);
+            : EvChargerShare.ForHour(charger, location.IncludeEvChargerInTotals) with
+            {
+                Cost = await EvChargerCost.PriceHourAsync(
+                    location, hourStart, charger.Kwh, monthKwhBefore + kwh, costCalculator, ct)
+            };
 
         LogMessages.CostQueried(logger, query.UserId, query.LocationId);
 

@@ -10,8 +10,9 @@ namespace Features.ElectricityCost.Services;
 public sealed record EvChargerCostResult(decimal? Cost, string PricedAt);
 
 /// <summary>
-/// Prices the car charger's kWh of the bill's hours so far (spec 019). The cost is the car's own figure: no bill line,
-/// part or total reads it. Which rule applies follows the location's "count the car with the house" setting.
+/// Prices the car charger's kWh (spec 019). The cost is the car's own figure: no bill line, part or total reads it. Which
+/// rule applies follows the location's "count the car with the house" setting. One price per hour (spec 028) serves the
+/// bill and the hourly, daily and current-hour figures.
 /// </summary>
 public static class EvChargerCost
 {
@@ -25,83 +26,86 @@ public static class EvChargerCost
     /// </summary>
     public const string NorgesPrisWithGrid = "NorgesPrisWithGrid";
 
-    /// <param name="soFar">The bill's hours so far, from the start of the month, with their charger parts.</param>
-    /// <param name="withoutMeterReading">The charging hours of the month so far without a house reading.</param>
-    public static async Task<EvChargerCostResult> PriceAsync(
+    /// <summary>
+    /// What one hour of the car's kWh costs (spec 028): the one place with the price, for the bill, the hourly, the daily
+    /// and the current-hour figures. Own agreement: the Norgespris rate plus the grid owner's per-kWh charges, with VAT
+    /// (spec 027); the running kWh do not matter. Counted with the house: priced as house kWh used after the house's kWh
+    /// of the hour, so kWh past the Norgespris limit are on spot terms (spec 018, R9). Null when any part of the price is
+    /// missing.
+    /// </summary>
+    /// <param name="monthKwhBeforeCar">
+    /// The month's house and car kWh before the hour, plus the house's kWh of the hour itself. Only used when the car is
+    /// counted with the house.
+    /// </param>
+    public static async Task<decimal?> PriceHourAsync(
         Location location,
-        IReadOnlyList<HourCost> soFar,
-        IReadOnlyList<EvChargerHour> withoutMeterReading,
+        DateTime hourStartUtc,
+        decimal carKwh,
+        decimal monthKwhBeforeCar,
         CostCalculator calculator,
         CancellationToken ct)
     {
-        var car = soFar
-            .Select(h => h.EvCharger)
-            .OfType<EvChargerHour>()
-            .Concat(withoutMeterReading)
-            .OrderBy(h => h.HourStartUtc)
-            .ToList();
-
-        return location.IncludeEvChargerInTotals
-            ? new EvChargerCostResult(await HousePriceCostAsync(location, soFar, car, calculator, ct), HousePrice)
-            : new EvChargerCostResult(
-                await SeparateAgreementCostAsync(location, car, calculator, ct), NorgesPrisWithGrid);
-    }
-
-    /// <summary>
-    /// The car on its own agreement: each hour's kWh × the Norgespris rate in effect in that hour plus the grid owner's
-    /// per-kWh charges, with VAT (spec 027). This is the garages' agreement at Hjemme today (shared by 12 garages, with
-    /// Norgespris), and the one place to change when that agreement changes (spec 019, FR-005).
-    /// </summary>
-    private static async Task<decimal?> SeparateAgreementCostAsync(
-        Location location, IReadOnlyList<EvChargerHour> car, CostCalculator calculator, CancellationToken ct)
-    {
-        decimal total = 0m;
-        foreach (EvChargerHour hour in car)
+        if (location.IncludeEvChargerInTotals)
         {
-            if (await calculator.NorgesPrisPriceWithGridAsync(location, hour.HourStartUtc, ct) is not { } price)
-            {
-                return null;
-            }
-
-            total += hour.Kwh * price;
+            CostResult cost = await calculator.CalculateAsync(location, hourStartUtc, carKwh, monthKwhBeforeCar, ct);
+            return cost.Actual?.Cost;
         }
 
-        return total;
+        return await calculator.NorgesPrisPriceWithGridAsync(location, hourStartUtc, ct) is { } price
+            ? carKwh * price
+            : null;
     }
 
     /// <summary>
-    /// The car on the house's agreement: each hour's car kWh priced by the one calculation as house kWh used after the
-    /// house's kWh of the same hour, with the month's running kWh of house and car before it (spec 018, R9). So the
-    /// car's kWh past the Norgespris cap are priced on spot terms, split exactly as any hour is.
+    /// The cost of each of the car's charging hours from <paramref name="fromUtc"/> (spec 028). The hours are walked in
+    /// time order with the month's running kWh of house and car (restarting in each Oslo month), so a car counted with
+    /// the house is priced where it falls against the Norgespris limit, also in an hour with no house reading, which
+    /// <paramref name="houseKwhByHour"/> has no entry for. Car hours before <paramref name="fromUtc"/> are counted, not
+    /// priced. With the car on its own agreement the count does not matter, so only the range's hours are needed.
     /// </summary>
-    private static async Task<decimal?> HousePriceCostAsync(
+    public static async Task<IReadOnlyDictionary<DateTime, decimal?>> PriceHoursAsync(
         Location location,
-        IReadOnlyList<HourCost> soFar,
-        IReadOnlyList<EvChargerHour> car,
+        IReadOnlyDictionary<DateTime, decimal> houseKwhByHour,
+        IReadOnlyList<EvChargerHourEnergy> carHours,
+        DateTime fromUtc,
         CostCalculator calculator,
         CancellationToken ct)
     {
-        var house = soFar.ToDictionary(h => h.HourStart, h => h.ConsumptionKwh);
-        var carKwh = car.ToDictionary(h => h.HourStartUtc, h => h.Kwh);
+        var car = carHours.ToDictionary(h => h.HourStartUtc, h => h.Kwh);
+        var costs = new Dictionary<DateTime, decimal?>();
         decimal running = 0m;
-        decimal total = 0m;
-        foreach (DateTime hour in house.Keys.Union(carKwh.Keys).Order())
+        DateTime currentMonth = default;
+        foreach (DateTime hour in houseKwhByHour.Keys.Union(car.Keys).Order())
         {
-            decimal houseKwh = house.GetValueOrDefault(hour);
-            if (carKwh.TryGetValue(hour, out decimal kwh))
+            DateTime month = CostTime.LocalMonthStartUtc(hour);
+            if (month != currentMonth)
             {
-                CostResult cost = await calculator.CalculateAsync(location, hour, kwh, running + houseKwh, ct);
-                if (cost.Actual is null)
+                currentMonth = month;
+                running = 0m;
+            }
+
+            decimal house = houseKwhByHour.GetValueOrDefault(hour);
+            if (car.TryGetValue(hour, out decimal kwh))
+            {
+                if (hour >= fromUtc)
                 {
-                    return null;
+                    costs[hour] = await PriceHourAsync(location, hour, kwh, running + house, calculator, ct);
                 }
 
-                total += cost.Actual.Cost;
+                running += kwh;
             }
 
-            running += houseKwh + carKwh.GetValueOrDefault(hour);
+            running += house;
         }
 
-        return total;
+        return costs;
     }
+
+    /// <summary>
+    /// The bill's car cost (spec 019): the sum of the car hours' costs, which are priced by <see cref="PriceHourAsync"/>
+    /// for the figures too (spec 028), so the bill and the days cannot disagree. The rule that priced them follows the
+    /// location's "count the car with the house" setting.
+    /// </summary>
+    public static EvChargerCostResult ResultFor(Location location, EvChargerTotal car) =>
+        new(car.Cost, location.IncludeEvChargerInTotals ? HousePrice : NorgesPrisWithGrid);
 }

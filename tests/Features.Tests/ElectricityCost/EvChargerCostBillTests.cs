@@ -294,6 +294,313 @@ public class EvChargerCostBillTests
         Assert.Equal("HousePrice", car.PricedAt);
     }
 
+    // ---- Spec 028: the price of one car hour, and of the month's car hours ------------------------------------------
+
+    private static readonly DateTime NightCarHour = Utc("2026-12-03T02:00:00Z"); // 03:00 Oslo
+
+    [Fact]
+    public async Task PriceHour_NotIncluded_IsTheKwhAtTheGridPrice_ByDayAndByNight_WhateverTheRunningKwh()
+    {
+        Assert.Equal(4m * CarDayKwh, await EvChargerCost.PriceHourAsync(_location, CarHour, 4m, 0m, Calculator(), default));
+        Assert.Equal(
+            4m * CarNightKwh,
+            await EvChargerCost.PriceHourAsync(_location, NightCarHour, 4m, 5000m, Calculator(), default));
+    }
+
+    [Fact]
+    public async Task PriceHour_Included_SplitsAtTheLimitAsTheCostCalculationDoes()
+    {
+        Use(norgesPris: true, included: true);
+
+        decimal? cost = await EvChargerCost.PriceHourAsync(_location, CarHour, 20m, 990m, Calculator(), default);
+
+        Assert.Equal(10m * NorgesPrisHour + 10m * SpotHour, cost);
+    }
+
+    [Fact]
+    public async Task PriceHour_Included_WithTheLimitPassed_IsPricedOnSpotTerms()
+    {
+        Use(norgesPris: true, included: true);
+
+        Assert.Equal(4m * SpotHour, await EvChargerCost.PriceHourAsync(_location, CarHour, 4m, 1000m, Calculator(), default));
+    }
+
+    [Fact]
+    public async Task PriceHour_HasNoCost_WhenAPartOfThePriceIsMissing()
+    {
+        _location.SetPricing(null, 0.02m, false, false, true); // no grid tariff
+        Assert.Null(await EvChargerCost.PriceHourAsync(_location, CarHour, 4m, 0m, Calculator(), default));
+
+        _norgesPris = NorgesPrisRates.Repository(NorgesPrisRates.Rate("2026-12-05", 0.48m)); // no rate in effect
+        Use(norgesPris: true);
+        Assert.Null(await EvChargerCost.PriceHourAsync(_location, CarHour, 4m, 0m, Calculator(), default));
+
+        _norgesPris = NorgesPrisRates.Seeded();
+        Use(norgesPris: false, included: true);
+        _spot = _ => null; // counted with the house: no spot price
+        Assert.Null(await EvChargerCost.PriceHourAsync(_location, CarHour, 4m, 0m, Calculator(), default));
+    }
+
+    private static IReadOnlyDictionary<DateTime, decimal> House(params (DateTime Hour, decimal Kwh)[] hours) =>
+        hours.ToDictionary(h => h.Hour, h => h.Kwh);
+
+    private static EvChargerHourEnergy Charge(DateTime hour, decimal kwh) => new(hour, kwh, false);
+
+    [Fact]
+    public async Task PriceHours_PricesEachCarHourFromTheStartOfTheRange_AndCountsTheEarlierOnesTowardTheLimit()
+    {
+        Use(norgesPris: true, included: true);
+        DateTime earlier = Utc("2026-12-01T20:00:00Z");
+
+        IReadOnlyDictionary<DateTime, decimal?> costs = await EvChargerCost.PriceHoursAsync(
+            _location, House((Utc("2026-12-01T05:00:00Z"), 990m)), [Charge(earlier, 10m), Charge(CarHour, 4m)],
+            Utc("2026-12-02T00:00:00Z"), Calculator(), default);
+
+        Assert.Equal([CarHour], costs.Keys);
+        Assert.Equal(4m * SpotHour, costs[CarHour]); // the earlier 10 kWh reached the limit
+    }
+
+    [Fact]
+    public async Task PriceHours_PricesAChargingHourWithoutAHouseReadingInItsPlace()
+    {
+        Use(norgesPris: true, included: true);
+
+        IReadOnlyDictionary<DateTime, decimal?> costs = await EvChargerCost.PriceHoursAsync(
+            _location, House((Utc("2026-12-01T05:00:00Z"), 990m)), [Charge(CarHour, 20m)],
+            Utc("2026-12-01T00:00:00Z"), Calculator(), default);
+
+        Assert.Equal(10m * NorgesPrisHour + 10m * SpotHour, costs[CarHour]);
+    }
+
+    [Fact]
+    public async Task PriceHours_RestartsTheRunningKwhInANewMonth()
+    {
+        Use(norgesPris: true, included: true);
+        DateTime november = Utc("2026-11-30T20:00:00Z"); // 21:00 Oslo on 30 November
+
+        IReadOnlyDictionary<DateTime, decimal?> costs = await EvChargerCost.PriceHoursAsync(
+            _location, House((Utc("2026-11-30T05:00:00Z"), 2000m)), [Charge(november, 10m), Charge(CarHour, 4m)],
+            Utc("2026-11-01T00:00:00Z"), Calculator(), default);
+
+        Assert.Equal(10m * SpotHour, costs[november]); // November's house is far over the limit
+        Assert.Equal(4m * NorgesPrisHour, costs[CarHour]); // December starts again from nothing
+    }
+
+    [Fact]
+    public async Task PriceHours_GivesAnHourTheSameCostWhateverRangeItIsAskedFor()
+    {
+        Use(norgesPris: true, included: true);
+        IReadOnlyDictionary<DateTime, decimal> house = House((Utc("2026-12-01T05:00:00Z"), 990m));
+        EvChargerHourEnergy[] car = [Charge(Utc("2026-12-01T20:00:00Z"), 10m), Charge(CarHour, 4m)];
+
+        IReadOnlyDictionary<DateTime, decimal?> wide = await EvChargerCost.PriceHoursAsync(
+            _location, house, car, Utc("2026-12-01T00:00:00Z"), Calculator(), default);
+        IReadOnlyDictionary<DateTime, decimal?> narrow = await EvChargerCost.PriceHoursAsync(
+            _location, house, car, Utc("2026-12-02T00:00:00Z"), Calculator(), default);
+
+        Assert.Equal(wide[CarHour], narrow[CarHour]);
+    }
+
+    [Fact]
+    public async Task PriceHours_NotIncluded_PricesEveryCarHourAtTheGridPrice()
+    {
+        IReadOnlyDictionary<DateTime, decimal?> costs = await EvChargerCost.PriceHoursAsync(
+            _location, House((CarHour, 5000m)), [Charge(CarHour, 4m), Charge(NightCarHour, 3m)],
+            Utc("2026-12-01T00:00:00Z"), Calculator(), default);
+
+        Assert.Equal(4m * CarDayKwh, costs[CarHour]);
+        Assert.Equal(3m * CarNightKwh, costs[NightCarHour]);
+    }
+
+    // ---- Spec 028: the car's cost in the hourly, daily and current-hour figures --------------------------------------
+
+    private HourlyCostProvider FigureProvider() => new(_consumption, Calculator(),
+        Substitute.For<IWaterHeaterPowerSampleRepository<WaterHeaterPowerSample>>(), new FixedTimeProvider(Now), _charging);
+
+    private async Task<IReadOnlyList<HourlyCostItemResponse>> Hourly(DateTime from, DateTime to) =>
+        (await new GetHourlyCostQueryHandler(_locations, FigureProvider(), Substitute.For<ILogger<GetHourlyCostQueryHandler>>())
+            .Handle(new GetHourlyCostQuery(Guid.NewGuid(), _location.Id, from, to, 1, 500), default)).Value.Items;
+
+    private async Task<IReadOnlyList<DailyCostItemResponse>> Daily(string from = "2026-12-01T00:00:00Z", string to = "2026-12-10T00:00:00Z") =>
+        (await new GetDailyCostQueryHandler(_locations, FigureProvider(), Substitute.For<ILogger<GetDailyCostQueryHandler>>())
+            .Handle(new GetDailyCostQuery(Guid.NewGuid(), _location.Id, Utc(from), Utc(to)), default)).Value.Items;
+
+    private HourlyCostItemResponse Only(IReadOnlyList<HourlyCostItemResponse> items) => Assert.Single(items);
+
+    [Fact]
+    public async Task Hourly_NotIncluded_TheCarPartHasTheGridPrice_ByDayAndByNight()
+    {
+        Reading(CarHour, 1m);
+        Reading(NightCarHour, 1m);
+        Car(CarHour, 4m);
+        Car(NightCarHour, 3m);
+
+        Assert.Equal(4m * CarDayKwh, Only(await Hourly(CarHour, CarHour.AddHours(1))).EvCharger!.Cost);
+        Assert.Equal(3m * CarNightKwh, Only(await Hourly(NightCarHour, NightCarHour.AddHours(1))).EvCharger!.Cost);
+    }
+
+    [Fact]
+    public async Task Hourly_Included_TheCarPartIsPricedAfterTheHousesKwhOfTheHour()
+    {
+        Use(norgesPris: true, included: true);
+        Reading(Utc("2026-12-01T05:00:00Z"), 990m);
+        Reading(CarHour, 5m);
+        Car(CarHour, 20m);
+
+        HourlyCostItemResponse item = Only(await Hourly(CarHour, CarHour.AddHours(1)));
+
+        Assert.Equal(5m * NorgesPrisHour + 15m * SpotHour, item.EvCharger!.Cost);
+    }
+
+    [Fact]
+    public async Task Hourly_AnHourThatCannotBePriced_HasNoCost_ButTheRestOfThePart()
+    {
+        _location.SetPricing(null, 0.02m, false, false, true); // no grid tariff
+        Reading(CarHour, 1m);
+        Car(CarHour, 4m);
+
+        HourlyCostItemResponse item = Only(await Hourly(CarHour, CarHour.AddHours(1)));
+
+        Assert.Null(item.EvCharger!.Cost);
+        Assert.Equal(4m, item.EvCharger.Kwh);
+        Assert.False(item.EvCharger.Included);
+    }
+
+    [Fact]
+    public async Task Hourly_TheCost_ChangesNothingElseInTheHour()
+    {
+        Reading(CarHour, 1m);
+        HourlyCostItemResponse without = Only(await Hourly(CarHour, CarHour.AddHours(1)));
+        Car(CarHour, 4m);
+
+        HourlyCostItemResponse with = Only(await Hourly(CarHour, CarHour.AddHours(1)));
+
+        Assert.Null(without.EvCharger);
+        Assert.Equal(without, with with { EvCharger = null });
+    }
+
+    [Fact]
+    public async Task CurrentHour_TheCarPartHasTheCostOfTheHourSoFar()
+    {
+        DateTime now = DateTime.UtcNow;
+        var hour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc);
+        Car(hour, 1.25m);
+        var handler = new GetCurrentHourCostQueryHandler(_locations, _consumption, Calculator(),
+            Substitute.For<ILogger<GetCurrentHourCostQueryHandler>>(), _charging);
+
+        Result<CurrentHourCostResponse> result = await handler.Handle(new GetCurrentHourCostQuery(Guid.NewGuid(), _location.Id), default);
+
+        // A day rate or a night rate, whichever the hour is: the price of a kWh is one of the two.
+        Assert.Contains(result.Value.EvCharger!.Cost, new decimal?[] { 1.25m * CarDayKwh, 1.25m * CarNightKwh });
+    }
+
+    [Fact]
+    public async Task Daily_TheCostIsTheSumOfTheHours_IncludingAChargingHourWithoutAHouseReading()
+    {
+        Reading(CarHour, 1m);
+        Car(CarHour, 4m);
+        Car(Utc("2026-12-02T10:00:00Z"), 2m); // 11:00 Oslo, no house reading
+
+        DailyCostItemResponse day = Assert.Single(await Daily("2026-12-02T00:00:00Z", "2026-12-02T00:00:00Z"));
+
+        Assert.Equal(1, day.EvCharger!.HoursWithoutMeterReading);
+        Assert.Equal(6m * CarDayKwh, day.EvCharger.Cost);
+    }
+
+    [Fact]
+    public async Task Daily_OneHourThatCannotBePriced_MakesTheDaysCostNull()
+    {
+        Use(norgesPris: false, included: true);
+        _spot = hour => hour == CarHour ? null : 100m;
+        Reading(CarHour, 1m);
+        Reading(CarHour.AddHours(-1), 1m);
+        Car(CarHour, 4m);
+        Car(CarHour.AddHours(-1), 4m);
+
+        DailyCostItemResponse day = Assert.Single(await Daily("2026-12-02T00:00:00Z", "2026-12-02T00:00:00Z"));
+
+        Assert.Null(day.EvCharger!.Cost);
+        Assert.Equal(8m, day.EvCharger.Kwh);
+    }
+
+    [Fact]
+    public async Task Daily_ADayWithoutCharging_HasNoCarPart()
+    {
+        Reading(CarHour, 1m);
+
+        Assert.Null(Assert.Single(await Daily("2026-12-02T00:00:00Z", "2026-12-02T00:00:00Z")).EvCharger);
+    }
+
+    // ---- Spec 028: the figures agree with the bill ----------------------------------------------------------------------
+
+    /// <summary>The month's daily car costs added up, or null when any day's is null.</summary>
+    private async Task<decimal?> DailySum()
+    {
+        var costs = (await Daily()).Select(d => d.EvCharger).OfType<EvChargerDayResponse>().Select(p => p.Cost).ToList();
+        return costs.Any(c => c is null) ? null : costs.Sum(c => c);
+    }
+
+    private void HouseEveryHour(decimal kwh)
+    {
+        for (DateTime hour = Utc("2026-11-30T23:00:00Z"); hour < Utc("2026-12-10T12:00:00Z"); hour = hour.AddHours(1))
+        {
+            Reading(hour, kwh);
+        }
+    }
+
+    private void CarAcrossTheMonth()
+    {
+        Car(Utc("2026-12-01T20:00:00Z"), 10m);
+        Car(CarHour, 4m);
+        Car(NightCarHour, 3m);
+        Car(Utc("2026-12-07T10:00:00Z"), 6m);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 40)] // the house is over the Norgespris limit part of the month
+    public async Task TheBillsCarCost_IsTheSumOfTheDailyCosts(bool included, int houseKwh)
+    {
+        Use(norgesPris: true, included: included);
+        HouseEveryHour(houseKwh);
+        CarAcrossTheMonth();
+
+        decimal? bill = (await BillResult()).Value.EvCharger!.Cost;
+
+        Assert.NotNull(bill);
+        Assert.Equal(bill, await DailySum());
+    }
+
+    [Fact]
+    public async Task TheBillsCarCost_IsTheSumOfTheDailyCosts_AcrossTheLimit_AndWithAnHourWithoutAHouseReading()
+    {
+        Use(norgesPris: true, included: true);
+        Reading(Utc("2026-12-01T05:00:00Z"), 990m);
+        // A day with no house reading at all has no daily item (spec 016), so these days have one at midnight, without kWh.
+        Reading(Utc("2026-12-01T23:00:00Z"), 0m);
+        Reading(Utc("2026-12-06T23:00:00Z"), 0m);
+        Car(CarHour, 20m); // no house reading in this hour
+        Car(Utc("2026-12-07T10:00:00Z"), 5m); // a Monday day hour; the weekend has the night rate
+
+        decimal? bill = (await BillResult()).Value.EvCharger!.Cost;
+
+        Assert.Equal(10m * NorgesPrisHour + 10m * SpotHour + 5m * SpotHour, bill);
+        Assert.Equal(bill, await DailySum());
+    }
+
+    [Fact]
+    public async Task TheBillAndTheDays_AreBothNullWhenAnHourCannotBePriced()
+    {
+        Use(norgesPris: false, included: true);
+        _spot = hour => hour == CarHour ? null : 100m;
+        HouseEveryHour(1m);
+        CarAcrossTheMonth();
+
+        Assert.Null((await BillResult()).Value.EvCharger!.Cost);
+        Assert.Null(await DailySum());
+    }
+
     // ---- US4 and the unchanged bill -------------------------------------------------------------------------------
 
     [Fact]

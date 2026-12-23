@@ -78,10 +78,8 @@ public class GetMonthlyBillQueryHandler(
         decimal meterKwhSoFar = soFar.Sum(h => h.ConsumptionKwh);
         EvChargerTotal? evCharger = EvChargerShare.Sum(soFar.Select(h => h.EvCharger), costs.UnmatchedChargerHours);
 
-        // The car's own cost (spec 019), before the projection preloads other hours, so its prices are in memory.
-        EvChargerCostResult? evChargerCost = evCharger is null
-            ? null
-            : await EvChargerCost.PriceAsync(location, soFar, costs.UnmatchedChargerHours, costCalculator, ct);
+        // The car's own cost (spec 019): the sum of its hours' costs, priced with the hours so far (spec 028).
+        EvChargerCostResult? evChargerCost = evCharger is null ? null : EvChargerCost.ResultFor(location, evCharger);
         (IReadOnlyList<HourCost> projected, BillProjectionResponse? projection) = ended
             ? ([], null)
             : await ProjectAsync(

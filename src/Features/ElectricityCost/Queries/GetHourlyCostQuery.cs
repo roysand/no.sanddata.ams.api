@@ -42,10 +42,12 @@ public record HourlyCostItemResponse(
     EvChargerHourResponse? EvCharger);
 
 /// <summary>
-/// The EV charger's kWh in the hour (spec 016). Never priced: <see cref="HourlyCostItemResponse.ConsumptionKwh"/> and
-/// every cost stay the meter's; TotalKwh adds these kWh only when <paramref name="Included"/>. Null without charging data.
+/// The EV charger's kWh in the hour (spec 016) and what they cost (spec 028).
+/// <see cref="HourlyCostItemResponse.ConsumptionKwh"/> and every cost stay the meter's; TotalKwh adds these kWh only when
+/// <paramref name="Included"/>. Null without charging data. <paramref name="Cost"/> is the car's own cost, NOK including
+/// VAT, not rounded, priced as on the bill (specs 019 and 027); null when the hour cannot be priced.
 /// </summary>
-public record EvChargerHourResponse(decimal Kwh, bool Estimated, bool Included);
+public record EvChargerHourResponse(decimal Kwh, bool Estimated, bool Included, decimal? Cost = null);
 
 /// <summary>
 /// The water heater's part of the hour (spec 012): kWh at most the hour's kWh, cost as its share of the actual cost
