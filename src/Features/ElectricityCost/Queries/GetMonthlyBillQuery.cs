@@ -94,8 +94,9 @@ public record MonthlyBillResponse(
 /// What the car's kWh so far cost, NOK including VAT, not rounded; null when any of its hours can't be priced.
 /// </param>
 /// <param name="PricedAt">
-/// HousePrice (counted with the house: the house's price per kWh in each hour) or NorgesPrisPrice (its own agreement:
-/// the Norgespris price including VAT, energy only).
+/// HousePrice (counted with the house: the house's price per kWh in each hour) or NorgesPrisWithGrid (its own
+/// agreement, spec 027: the Norgespris rate plus the grid energy charge, the electricity tax and the Enova fee, with
+/// VAT). Neither includes the capacity charge or the monthly fees; NorgesPrisWithGrid has no supplier markup either.
 /// </param>
 public record EvChargerBillResponse(
     decimal Kwh,

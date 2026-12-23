@@ -22,7 +22,9 @@ Access and every other field are unchanged (spec 010, spec 016).
 - **`cost` is null** when any of those hours can't be priced: a missing Norgespris rate or VAT, or with
   `HousePrice` a missing spot price, exchange rate or grid rate. The other fields are still set.
 - **`pricedAt`:**
-  - `NorgesPrisPrice` when `included` is false: each hour's kWh × the Norgespris rate in effect in that hour,
+  - `NorgesPrisPrice` when `included` is false (replaced by `NorgesPrisWithGrid` on 2026-12-23, spec 027: the
+    Norgespris rate plus the grid energy charge, the electricity tax and the Enova fee, with VAT; this text is the
+    history): each hour's kWh × the Norgespris rate in effect in that hour,
     including VAT (no VAT when the location is exempt). No grid fees, no taxes other than VAT, no markup. This is
     the same price as `norgesPrisPricePerKwh` from `GET /api/electricity-cost/norgespris-status`.
   - `HousePrice` when `included` is true: each hour's kWh at the house's price per kWh in that hour, as the cost

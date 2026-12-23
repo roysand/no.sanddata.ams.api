@@ -45,7 +45,7 @@ public static class BillMapper
                     evChargerCost?.Cost,
                     evChargerCost?.PricedAt ?? (evCharger.Included
                         ? EvChargerCost.HousePrice
-                        : EvChargerCost.NorgesPrisPrice)));
+                        : EvChargerCost.NorgesPrisWithGrid)));
 
     private static WaterHeaterBillResponse? ToWaterHeater(WaterHeaterTotal? total) =>
         total is null

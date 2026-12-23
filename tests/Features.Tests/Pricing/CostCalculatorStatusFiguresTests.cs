@@ -77,6 +77,72 @@ public class CostCalculatorStatusFiguresTests
             Location(), Utc("2026-12-02T23:00:00Z"), CancellationToken.None));
     }
 
+    // ---- Spec 027: the Norgespris price with the grid owner's per-kWh charges ----------------------------------------
+    // Norgespris 0.40, grid 0.30 by day and 0.20 by night, electricity tax 0.0713, Enova fee 0.0100, VAT 25 percent.
+    // The location's markup (0.05) is never part of it.
+
+    private static readonly Guid Tariff = Guid.NewGuid();
+    private static readonly DateTime NightHour = Utc("2026-12-02T01:00:00Z"); // 02:00 in Oslo
+
+    private CostCalculator GridCalculator(IEnumerable<GridTariffRate>? gridRates = null, bool withTaxes = true) => new(
+        _prices,
+        _fx,
+        NorgesPrisRates.Seeded(),
+        PriceRateStubs.Repository(
+            withTaxes ? PriceRateStubs.National2026() : [PriceRateStubs.Rate(PriceRateKind.Vat, "2020-01-01", 0.25m)],
+            gridRates ?? [PriceRateStubs.Grid(Tariff, "2026-01-01", 0.30m, 0.20m)]));
+
+    private static Location GridLocation(
+        Guid? tariff, bool electricityTaxExempt = false, bool vatExempt = false)
+    {
+        var location = new Location(Guid.NewGuid(), "Cabin", "Addr", "SN1", "NO1", true, true);
+        location.SetPricing(tariff, 0.05m, electricityTaxExempt, vatExempt, false);
+        return location;
+    }
+
+    [Fact]
+    public async Task ThePriceWithGrid_IsRateGridTaxesAndEnovaWithVat_ButNoMarkup() =>
+        Assert.Equal((0.40m + 0.30m + 0.0713m + 0.0100m) * 1.25m, await GridCalculator().NorgesPrisPriceWithGridAsync(
+            GridLocation(Tariff), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_UsesTheNightRateAtNight() =>
+        Assert.Equal((0.40m + 0.20m + 0.0713m + 0.0100m) * 1.25m, await GridCalculator().NorgesPrisPriceWithGridAsync(
+            GridLocation(Tariff), NightHour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_LeavesOutTheElectricityTaxForAnExemptLocation_ButNotTheEnovaFee() =>
+        Assert.Equal((0.40m + 0.30m + 0.0100m) * 1.25m, await GridCalculator().NorgesPrisPriceWithGridAsync(
+            GridLocation(Tariff, electricityTaxExempt: true), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_HasNoVatForAnExemptLocation() =>
+        Assert.Equal(0.40m + 0.30m + 0.0713m + 0.0100m, await GridCalculator().NorgesPrisPriceWithGridAsync(
+            GridLocation(Tariff, vatExempt: true), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_IsNullWithoutATariff_NeverThePriceWithoutTheGridPart() =>
+        Assert.Null(await GridCalculator().NorgesPrisPriceWithGridAsync(
+            GridLocation(null), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_IsNullWhenTheTariffHasNoRateInEffectYet() =>
+        Assert.Null(await GridCalculator([PriceRateStubs.Grid(Tariff, "2027-01-01", 0.30m, 0.20m)])
+            .NorgesPrisPriceWithGridAsync(GridLocation(Tariff), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_IsNullWhenATaxRateIsMissing() =>
+        Assert.Null(await GridCalculator(withTaxes: false).NorgesPrisPriceWithGridAsync(
+            GridLocation(Tariff), Hour, CancellationToken.None));
+
+    [Fact]
+    public async Task ThePriceWithGrid_IsNullWithoutANorgesPrisRate() =>
+        Assert.Null(await new CostCalculator(_prices, _fx,
+                NorgesPrisRates.Repository(NorgesPrisRates.Rate("2026-12-05", 0.48m)),
+                PriceRateStubs.Repository(PriceRateStubs.National2026(),
+                    [PriceRateStubs.Grid(Tariff, "2026-01-01", 0.30m, 0.20m)]))
+            .NorgesPrisPriceWithGridAsync(GridLocation(Tariff), Hour, CancellationToken.None));
+
     [Fact]
     public async Task TheSpotEnergyPrice_IsTheSpotPriceWithVatAndNothingElse()
     {

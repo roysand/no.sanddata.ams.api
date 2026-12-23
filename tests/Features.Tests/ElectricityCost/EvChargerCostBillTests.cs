@@ -18,13 +18,19 @@ namespace Features.Tests.ElectricityCost;
 /// The car's own cost on the bill (spec 019). A holiday home with a 1 000 kWh Norgespris limit, markup 0.02, grid
 /// 0.30 by day and 0.20 by night, 2026 taxes (0.0813) and VAT 25 percent; spot 1.00 and Norgespris 0.40 per kWh.
 /// By hand, a weekday day hour costs (0.40 + 0.02 + 0.30 + 0.0813) × 1.25 = 1.001625 per kWh on Norgespris terms and
-/// (1.00 + 0.02 + 0.30 + 0.0813) × 1.25 = 1.751625 on spot terms.
+/// (1.00 + 0.02 + 0.30 + 0.0813) × 1.25 = 1.751625 on spot terms. A car on its own agreement pays the Norgespris rate
+/// and the grid owner's per-kWh charges but not the markup (spec 027).
 /// </summary>
 public class EvChargerCostBillTests
 {
     private const string Now = "2026-12-10T12:30:00Z";
     private const decimal NorgesPrisHour = 1.001625m;
     private const decimal SpotHour = 1.751625m;
+
+    // The car on its own agreement (spec 027): (0.40 + 0.30 + 0.0813) × 1.25 by day, (0.40 + 0.20 + 0.0813) × 1.25 by
+    // night. No markup, no capacity charge, no monthly fees.
+    private const decimal CarDayKwh = 0.976625m;
+    private const decimal CarNightKwh = 0.851625m;
     private static readonly Guid Tariff = Guid.NewGuid();
     private static readonly DateTime CarHour = Utc("2026-12-02T20:00:00Z"); // Wednesday 21:00 Oslo, a day hour
 
@@ -117,24 +123,44 @@ public class EvChargerCostBillTests
     // ---- US1: not counted with the house -------------------------------------------------------------------------
 
     [Fact]
-    public async Task NotIncluded_IsTheKwhAtTheNorgesPrisPriceWithVat()
+    public async Task NotIncluded_IsTheKwhAtTheNorgesPrisPriceWithGridAndTaxes()
     {
         Car(CarHour, 4.4m);
-        Car(CarHour.AddHours(1), 4.4m);
+        Car(CarHour.AddHours(-1), 4.4m); // 20:00 Oslo, still a day hour
 
         EvChargerBillResponse car = await CarPart();
 
-        Assert.Equal(8.8m * 0.40m * 1.25m, car.Cost);
-        Assert.Equal("NorgesPrisPrice", car.PricedAt);
+        Assert.Equal(8.8m * CarDayKwh, car.Cost);
+        Assert.Equal("NorgesPrisWithGrid", car.PricedAt);
     }
 
     [Fact]
-    public async Task NotIncluded_HasNoVatForAnExemptLocation()
+    public async Task NotIncluded_UsesTheNightRateOfTheGridInTheNight()
+    {
+        Car(CarHour, 4m);
+        Car(Utc("2026-12-03T02:00:00Z"), 3m); // 03:00 Oslo, a night hour
+
+        Assert.Equal(4m * CarDayKwh + 3m * CarNightKwh, (await CarPart()).Cost);
+    }
+
+    [Fact]
+    public async Task NotIncluded_HasNoVatForAnExemptLocation_ButStillTheGridAndTaxes()
     {
         Use(norgesPris: true, vatExempt: true);
         Car(CarHour, 10m);
 
-        Assert.Equal(4.00m, (await CarPart()).Cost);
+        Assert.Equal(10m * (0.40m + 0.30m + 0.0813m), (await CarPart()).Cost);
+    }
+
+    [Fact]
+    public async Task NotIncluded_IsMoreThanTheEnergyOnlyPriceByTheGridAndTaxPart()
+    {
+        Car(CarHour, 4m);
+
+        decimal energyOnly = 4m * 0.40m * 1.25m;
+        decimal gridAndTaxes = 4m * (0.30m + 0.0813m) * 1.25m;
+
+        Assert.Equal(energyOnly + gridAndTaxes, (await CarPart()).Cost);
     }
 
     [Fact]
@@ -143,9 +169,9 @@ public class EvChargerCostBillTests
         _norgesPris = NorgesPrisRates.Repository(
             NorgesPrisRates.Rate("2020-01-01", 0.40m), NorgesPrisRates.Rate("2026-12-05", 0.48m));
         Car(CarHour, 4m); // 2 December
-        Car(Utc("2026-12-06T10:00:00Z"), 4m);
+        Car(Utc("2026-12-07T10:00:00Z"), 4m); // a Monday day hour; the weekend has the night rate
 
-        Assert.Equal(4m * 0.50m + 4m * 0.60m, (await CarPart()).Cost);
+        Assert.Equal(4m * CarDayKwh + 4m * (0.48m + 0.30m + 0.0813m) * 1.25m, (await CarPart()).Cost);
     }
 
     [Fact]
@@ -157,7 +183,20 @@ public class EvChargerCostBillTests
         EvChargerBillResponse car = await CarPart();
 
         Assert.Null(car.Cost);
-        Assert.Equal("NorgesPrisPrice", car.PricedAt);
+        Assert.Equal("NorgesPrisWithGrid", car.PricedAt);
+        Assert.Equal(4m, car.Kwh);
+    }
+
+    [Fact]
+    public async Task NotIncluded_WithoutAGridTariff_HasNoCost_NotAFigureWithoutTheGridPart()
+    {
+        _location.SetPricing(null, 0.02m, false, false, true);
+        Car(CarHour, 4m);
+
+        EvChargerBillResponse car = await CarPart();
+
+        Assert.Null(car.Cost);
+        Assert.Equal("NorgesPrisWithGrid", car.PricedAt);
         Assert.Equal(4m, car.Kwh);
     }
 
@@ -171,7 +210,7 @@ public class EvChargerCostBillTests
         Use(norgesPris: false);
         decimal? spotHouse = (await CarPart()).Cost;
 
-        Assert.Equal(2.00m, overLimit);
+        Assert.Equal(4m * CarDayKwh, overLimit);
         Assert.Equal(overLimit, spotHouse);
     }
 

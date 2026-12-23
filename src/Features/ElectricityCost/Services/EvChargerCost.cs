@@ -6,7 +6,7 @@ namespace Features.ElectricityCost.Services;
 
 /// <summary>What the car's kWh so far cost (spec 019), and the rule that priced them.</summary>
 /// <param name="Cost">NOK including VAT, not rounded; null when any of the car's hours can't be priced.</param>
-/// <param name="PricedAt"><see cref="EvChargerCost.HousePrice"/> or <see cref="EvChargerCost.NorgesPrisPrice"/>.</param>
+/// <param name="PricedAt"><see cref="EvChargerCost.HousePrice"/> or <see cref="EvChargerCost.NorgesPrisWithGrid"/>.</param>
 public sealed record EvChargerCostResult(decimal? Cost, string PricedAt);
 
 /// <summary>
@@ -18,8 +18,12 @@ public static class EvChargerCost
     /// <summary>Counted with the house: the house's price per kWh in each hour (research R3).</summary>
     public const string HousePrice = "HousePrice";
 
-    /// <summary>On its own agreement: the Norgespris price including VAT, energy only (research R2).</summary>
-    public const string NorgesPrisPrice = "NorgesPrisPrice";
+    /// <summary>
+    /// On its own agreement (spec 027): the Norgespris rate plus the grid energy charge, the electricity tax and the
+    /// Enova fee, with VAT. Not the capacity charge, the monthly fees or the markup. It replaced "NorgesPrisPrice"
+    /// (spec 019: energy only), which is no longer sent.
+    /// </summary>
+    public const string NorgesPrisWithGrid = "NorgesPrisWithGrid";
 
     /// <param name="soFar">The bill's hours so far, from the start of the month, with their charger parts.</param>
     /// <param name="withoutMeterReading">The charging hours of the month so far without a house reading.</param>
@@ -39,13 +43,14 @@ public static class EvChargerCost
 
         return location.IncludeEvChargerInTotals
             ? new EvChargerCostResult(await HousePriceCostAsync(location, soFar, car, calculator, ct), HousePrice)
-            : new EvChargerCostResult(await SeparateAgreementCostAsync(location, car, calculator, ct), NorgesPrisPrice);
+            : new EvChargerCostResult(
+                await SeparateAgreementCostAsync(location, car, calculator, ct), NorgesPrisWithGrid);
     }
 
     /// <summary>
-    /// The car on its own agreement: each hour's kWh × the Norgespris price including VAT in effect in that hour. This
-    /// is the garages' agreement at Hjemme today (shared by 12 garages, with Norgespris), and the one place to change
-    /// when that agreement changes (spec 019, FR-005).
+    /// The car on its own agreement: each hour's kWh × the Norgespris rate in effect in that hour plus the grid owner's
+    /// per-kWh charges, with VAT (spec 027). This is the garages' agreement at Hjemme today (shared by 12 garages, with
+    /// Norgespris), and the one place to change when that agreement changes (spec 019, FR-005).
     /// </summary>
     private static async Task<decimal?> SeparateAgreementCostAsync(
         Location location, IReadOnlyList<EvChargerHour> car, CostCalculator calculator, CancellationToken ct)
@@ -53,7 +58,7 @@ public static class EvChargerCost
         decimal total = 0m;
         foreach (EvChargerHour hour in car)
         {
-            if (await calculator.NorgesPrisPriceWithVatAsync(location, hour.HourStartUtc, ct) is not { } price)
+            if (await calculator.NorgesPrisPriceWithGridAsync(location, hour.HourStartUtc, ct) is not { } price)
             {
                 return null;
             }
